@@ -152,6 +152,7 @@ class TestGateAuthentication:
         }):
             from fastapi.testclient import TestClient
             from backend.main import app
+            from tests.conftest import make_signed_headers
             client = TestClient(app, raise_server_exceptions=False)
             # Init a task first
             init_resp = client.post("/v1/task/init", json={
@@ -162,17 +163,20 @@ class TestGateAuthentication:
             assert init_resp.status_code == 201
             task_id = init_resp.json()["task_id"]
             session_token = init_resp.json()["session_token"]
-            headers = {"Authorization": f"Bearer {session_token}", "X-Task-Id": task_id}
 
             # Verify an action — should reach the gate (not 401)
+            payload = {
+                "task_id": task_id,
+                "action": {"type": "TYPE", "selector": "#origin", "value": "Chennai"},
+                "dom_snapshot": "Flight search form.",
+                "page_url": "http://127.0.0.1:8000/search",
+            }
+            raw_body = json.dumps(payload).encode("utf-8")
+            headers = make_signed_headers(task_id, raw_body, token=session_token)
+
             resp = client.post(
                 "/v1/action/verify",
-                json={
-                    "task_id": task_id,
-                    "action": {"type": "TYPE", "selector": "#origin", "value": "Chennai"},
-                    "dom_snapshot": "Flight search form.",
-                    "page_url": "http://127.0.0.1:8000/search",
-                },
+                content=raw_body,
                 headers=headers,
             )
             assert resp.status_code == 200, \

@@ -29,11 +29,13 @@ import base64
 import hashlib
 import hmac
 import os
+import re
 import secrets
+import threading
 import time
-from typing import Optional
+from typing import Callable, Dict, Optional, Tuple
 
-from fastapi import Header, HTTPException, Request, status
+from fastapi import Depends, Header, HTTPException, Request, status
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -206,6 +208,204 @@ def require_gate_token(
         )
 
     return task_id
+
+
+# ---------------------------------------------------------------------------
+# Replay Protection (Item 2)
+# ---------------------------------------------------------------------------
+
+_REQUEST_WINDOW_SEC = int(os.getenv("GATE_REQUEST_WINDOW_SEC", "300"))
+_NONCE_REGEX = re.compile(r"^[0-9a-fA-F\-]{16,64}$")
+_SIG_REGEX = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+class ReplayCache:
+    """Interface for request replay prevention cache."""
+    def put_if_absent(
+        self,
+        key: str,
+        ttl: int,
+        clock: Optional[Callable[[], float]] = None,
+    ) -> bool:
+        """
+        Atomically insert key with ttl seconds if not already present.
+        Returns True if inserted (key was not present or had expired).
+        Returns False if key is already present and unexpired (replay detected).
+        """
+        raise NotImplementedError
+
+
+class InMemoryReplayCache(ReplayCache):
+    """
+    In-memory bounded TTL cache for replay prevention.
+
+    LIMITATION:
+    This in-memory implementation is valid ONLY for single-process deployments.
+    In multi-worker (e.g. uvicorn with multiple workers or multiple container
+    instances) deployments, a distributed store such as Redis is required to
+    share the replay state across processes.
+    """
+    def __init__(self, max_entries: int = 10_000) -> None:
+        self.max_entries = max_entries
+        self._lock = threading.Lock()
+        # key -> (expiry_timestamp, insertion_timestamp)
+        self._cache: Dict[str, Tuple[float, float]] = {}
+
+    def put_if_absent(
+        self,
+        key: str,
+        ttl: int,
+        clock: Optional[Callable[[], float]] = None,
+    ) -> bool:
+        now = clock() if clock else time.time()
+        with self._lock:
+            # 1. Prune expired entries on access
+            expired_keys = [k for k, (exp, _) in self._cache.items() if exp <= now]
+            for k in expired_keys:
+                del self._cache[k]
+
+            # 2. Check if key is currently present and unexpired
+            if key in self._cache:
+                exp, _ = self._cache[key]
+                if exp > now:
+                    return False  # Replay detected
+                else:
+                    del self._cache[key]
+
+            # 3. If cache is full (>= max_entries), evict oldest entry by insertion time
+            if len(self._cache) >= self.max_entries:
+                oldest_key = min(self._cache, key=lambda k: self._cache[k][1])
+                del self._cache[oldest_key]
+
+            # 4. Insert new key
+            self._cache[key] = (now + ttl, now)
+            return True
+
+
+replay_cache = InMemoryReplayCache()
+
+
+def _get_request_signing_key(secret: Optional[str] = None) -> bytes:
+    sec = (secret if secret is not None else _get_secret()).encode("utf-8")
+    return hmac.new(sec, b"request-signing", hashlib.sha256).digest()
+
+
+def compute_request_signature(
+    task_id: str,
+    nonce: str,
+    timestamp: int,
+    body: bytes,
+    secret: Optional[str] = None,
+) -> str:
+    """
+    Compute hex HMAC-SHA256 signature over f"{task_id}:{nonce}:{timestamp}:{sha256(body).hexdigest()}"
+    keyed by HMAC(GATE_API_SECRET, b"request-signing").
+    """
+    key = _get_request_signing_key(secret)
+    body_hash = hashlib.sha256(body).hexdigest()
+    msg = f"{task_id}:{nonce}:{timestamp}:{body_hash}".encode("utf-8")
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()
+
+
+def check_replay_protection(
+    task_id: str,
+    nonce: Optional[str],
+    timestamp_str: Optional[str],
+    signature: Optional[str],
+    body_bytes: bytes,
+    cache: Optional[ReplayCache] = None,
+    clock: Optional[Callable[[], float]] = None,
+    window_sec: Optional[int] = None,
+) -> str:
+    """
+    Validate request-level replay protection headers and HMAC signature.
+
+    Order of checks:
+      1. Headers present & formatted (400)
+      2. Freshness window check (403)
+      3. Signature verification (403)
+      4. Replay cache check (409) - only performed if signature is valid.
+
+    Returns the validated nonce on success.
+    """
+    # 1. Headers present & formatted -> 400
+    if not nonce or not (16 <= len(nonce) <= 64) or not _NONCE_REGEX.match(nonce):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="X-Request-Nonce header is missing or malformed (must be hex/uuid, 16-64 chars).",
+        )
+
+    if not timestamp_str:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="X-Request-Timestamp header is required.",
+        )
+
+    try:
+        timestamp = int(timestamp_str)
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="X-Request-Timestamp header must be an integer epoch seconds timestamp.",
+        )
+
+    if not signature or len(signature) != 64 or not _SIG_REGEX.match(signature):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="X-Request-Signature header is missing or malformed (must be 64 hex characters).",
+        )
+
+    # 2. Freshness window check -> 403
+    now = int(clock() if clock else time.time())
+    win = window_sec if window_sec is not None else _REQUEST_WINDOW_SEC
+
+    if abs(now - timestamp) > win:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Request timestamp is outside the allowable freshness window ({win}s).",
+        )
+
+    # 3. Signature verification -> 403
+    expected_sig = compute_request_signature(task_id, nonce, timestamp, body_bytes)
+    if not hmac.compare_digest(signature.lower(), expected_sig.lower()):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid request signature.",
+        )
+
+    # 4. Replay cache check -> 409
+    actual_cache = cache if cache is not None else replay_cache
+    cache_key = f"{task_id}:{nonce}"
+    ttl = win * 2
+    if not actual_cache.put_if_absent(cache_key, ttl=ttl, clock=clock):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Request nonce has already been used (replay detected).",
+        )
+
+    return nonce
+
+
+async def require_replay_protection(
+    request: Request,
+    task_id: str = Depends(require_gate_token),
+    x_request_nonce: Optional[str] = Header(None, alias="X-Request-Nonce"),
+    x_request_timestamp: Optional[str] = Header(None, alias="X-Request-Timestamp"),
+    x_request_signature: Optional[str] = Header(None, alias="X-Request-Signature"),
+) -> str:
+    """
+    FastAPI Depends() guard for POST /v1/action/verify replay protection.
+    Depends on require_gate_token first, ensuring authentication is validated
+    before replay protection headers and cache are touched.
+    """
+    body = await request.body()
+    return check_replay_protection(
+        task_id=task_id,
+        nonce=x_request_nonce,
+        timestamp_str=x_request_timestamp,
+        signature=x_request_signature,
+        body_bytes=body,
+    )
 
 
 # ---------------------------------------------------------------------------

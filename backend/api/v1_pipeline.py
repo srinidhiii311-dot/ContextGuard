@@ -29,6 +29,7 @@ from backend.api.gate_auth import (
     gate_auth_enabled,
     issue_session_token,
     require_gate_token,
+    require_replay_protection,
     strip_internals,
 )
 from backend.database.db import get_audit_log, get_conn, insert_task, now_iso
@@ -195,6 +196,7 @@ def init_task(payload: TaskInitRequest) -> TaskInitResponse:
 def verify_action(
     payload: ActionVerifyRequest,
     _validated_task_id: str = Depends(require_gate_token),
+    _replay_guard: str = Depends(require_replay_protection),
 ) -> ActionVerifyResponse:
     """
     Step 2.1 & 2.2 (FR6, FR7, FR10, FR19, NFR1 <500ms):

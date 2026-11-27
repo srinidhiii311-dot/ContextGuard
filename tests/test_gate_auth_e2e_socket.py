@@ -4,12 +4,14 @@ tests/test_gate_auth_e2e_socket.py — End-to-end TestClient tests for Gate API 
 NOTE: Marked @pytest.mark.e2e_socket because TestClient / AnyIO socketpair hangs
 inside the AppContainer sandbox on Windows. Run this file in your host terminal.
 """
+import json
 import os
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import app
 from backend.api.v1_pipeline import clear_gates
+from tests.conftest import make_signed_headers
 
 
 pytestmark = pytest.mark.e2e_socket
@@ -81,12 +83,16 @@ def test_e2e_authorized_flow_proceeds():
     headers = {"Authorization": f"Bearer {token}", "X-Task-Id": task_id}
 
     # 2. Verify clean action -> 200
-    verify_res = client.post("/v1/action/verify", json={
+    verify_payload = {
         "task_id": task_id,
         "action": {"type": "TYPE", "selector": "#from", "value": "Chennai"},
         "dom_snapshot": "Flight search form. Origin: Chennai, Destination: Delhi.",
         "page_url": "http://127.0.0.1:8000/",
-    }, headers=headers)
+    }
+    raw_body = json.dumps(verify_payload).encode("utf-8")
+    signed_headers = make_signed_headers(task_id, raw_body, token=token)
+
+    verify_res = client.post("/v1/action/verify", content=raw_body, headers=signed_headers)
     assert verify_res.status_code == 200
     v_data = verify_res.json()
     assert v_data["decision"] == "ALLOW"

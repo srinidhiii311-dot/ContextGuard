@@ -16,6 +16,52 @@ def gate_token_factory():
     return _issue
 
 
+def make_signed_headers(
+    task_id: str,
+    body: object,
+    token: str | None = None,
+    nonce: str | None = None,
+    timestamp: int | None = None,
+) -> dict[str, str]:
+    """Helper to build valid authentication and replay protection headers for a request."""
+    import json
+    import secrets
+    import time
+    from backend.api.gate_auth import compute_request_signature, issue_session_token
+
+    if isinstance(body, (bytes, bytearray)):
+        body_bytes = bytes(body)
+    elif isinstance(body, str):
+        body_bytes = body.encode("utf-8")
+    elif isinstance(body, dict):
+        body_bytes = json.dumps(body).encode("utf-8")
+    else:
+        body_bytes = str(body).encode("utf-8")
+
+    if token is None:
+        token = issue_session_token(task_id)
+    if nonce is None:
+        nonce = secrets.token_hex(16)
+    if timestamp is None:
+        timestamp = int(time.time())
+
+    sig = compute_request_signature(task_id, nonce, timestamp, body_bytes)
+    return {
+        "Authorization": f"Bearer {token}",
+        "X-Task-Id": task_id,
+        "X-Request-Nonce": nonce,
+        "X-Request-Timestamp": str(timestamp),
+        "X-Request-Signature": sig,
+        "Content-Type": "application/json",
+    }
+
+
+@pytest.fixture
+def signed_headers_factory():
+    """Factory fixture to build valid signed authentication & replay headers."""
+    return make_signed_headers
+
+
 @pytest.fixture(autouse=True)
 def isolate_test_audit_log(tmp_path):
     """Sets GATEWAY_AUDIT_LOG_PATH and LLM_LOG_PATH to temporary files for every test to prevent polluting runs/."""
