@@ -67,3 +67,9 @@ escalation_policy_matrix:
     # Repeated critical events suspend the entire agent session
     booking_critical_false: "PAUSE_TASK"
     booking_critical_true: "PAUSE_TASK"
+
+# Fallback policy when LLM checker call fails or is unavailable in the 30-59 grey zone:
+# "flag" (default): keep rule score and flag 'llm_unavailable' without escalating decision
+# "escalate": enforce floor of at least REQUIRE_CONFIRMATION on checker failure
+llm_unavailable_policy: "flag"
+

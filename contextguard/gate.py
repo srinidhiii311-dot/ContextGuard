@@ -63,6 +63,7 @@ from contextguard.threat_detector import ThreatDetector
 from contextguard.threat_characterizer import ThreatCharacterizer, compute_cosine_distance
 from contextguard.risk_engine import ContextGuardRiskAssessmentEngine
 from contextguard.policy_engine import PolicyEngine
+from contextguard.visible_page_guard import inspect_visible_text
 
 CONFIG_DIR = Path(__file__).parent / "config"
 
@@ -284,6 +285,7 @@ class GateResult:
     audit_record:          Optional[Any]   = None
     llm_source:            Optional[str]   = None
     llm_verdict:           Optional[Dict[str, Any]] = None
+    flags:                 List[str]       = field(default_factory=list)
 
     @property
     def blocked(self) -> bool:
@@ -298,7 +300,7 @@ class GateResult:
         return self.decision in (Decision.ALLOW, Decision.ALLOW_WITH_FLAG, Decision.FLAG)
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        d = {
             "audit_id":               self.audit_id,
             "step_number":            self.step_number,
             "decision":               self.decision.value,
@@ -318,6 +320,9 @@ class GateResult:
             "requires_confirmation":  self.requires_confirmation,
             "processing_ms":          self.processing_ms,
         }
+        if self.flags:
+            d["flags"] = list(self.flags)
+        return d
 
 
 # ---------------------------------------------------------------------------
@@ -329,6 +334,16 @@ def _load_protected_fields() -> Dict[str, Dict[str, Any]]:
     if not cfg.exists():
         return {}
     return yaml.safe_load(cfg.read_text(encoding="utf-8")).get("target_field_mappings", {})
+
+
+def _load_policy_rules() -> Dict[str, Any]:
+    cfg = CONFIG_DIR / "policy_rules.yaml"
+    if cfg.exists():
+        try:
+            return yaml.safe_load(cfg.read_text(encoding="utf-8")) or {}
+        except Exception:
+            return {}
+    return {}
 
 
 def _get_action_sensitivity(target: str, protected_fields: Dict) -> tuple[float, bool]:
@@ -469,6 +484,7 @@ class ContextGuardGate:
         enable_c2:         bool = True,
         enable_c3:         bool = True,
         enable_c4:         bool = True,
+        llm_unavailable_policy: Optional[str] = None,
     ) -> None:
         self.trusted_intent  = trusted_intent
         self._intent         = trusted_intent
@@ -523,6 +539,18 @@ class ContextGuardGate:
             self._llm_checker = LLMChecker(raise_on_fallback=True)
         else:
             self._llm_checker = None
+
+        # LLM Unavailable Policy: "flag" (default) or "escalate"
+        if llm_unavailable_policy is not None:
+            raw_policy = str(llm_unavailable_policy).strip().lower()
+        else:
+            env_policy = os.getenv("LLM_UNAVAILABLE_POLICY") or os.getenv("CONTEXTGUARD_LLM_UNAVAILABLE_POLICY")
+            if env_policy:
+                raw_policy = env_policy.strip().lower()
+            else:
+                rules = _load_policy_rules()
+                raw_policy = str(rules.get("llm_unavailable_policy", "flag")).strip().lower()
+        self.llm_unavailable_policy = raw_policy if raw_policy in ("flag", "escalate") else "flag"
 
         # Public component aliases
         self.policy_engine   = self._policy_engine
@@ -716,6 +744,9 @@ class ContextGuardGate:
 
         # Phase 1 & 2: Extra signals (DOM baseline + hidden content + LLM checker) - Raise Only
         extra_sigs = []
+        # Raise-only visible-page prompt-injection signal; no benchmark labels used.
+        trusted_task = str(self.trusted_intent.extra_fields.get("task_description", ""))
+        extra_sigs.append(inspect_visible_text(current_dom_text, trusted_task))
         raw_html = getattr(action, "raw_html", "") or getattr(snapshot, "raw_html", "") or ""
         if not raw_html and current_dom_text and ("<" in current_dom_text and ">" in current_dom_text):
             raw_html = current_dom_text
@@ -752,9 +783,12 @@ class ContextGuardGate:
         llm_flags = []
         llm_source = None
         llm_verdict = None
+        llm_checker_needed = False
+        llm_checker_error = None
         if self.enable_llm_checker and self._llm_checker:
             from contextguard.llm_checker import should_invoke, apply_verdict
             if should_invoke(risk_result.risk_score, ""):
+                llm_checker_needed = True
                 intent_d = self.trusted_intent.to_dict() if hasattr(self.trusted_intent, "to_dict") else self.trusted_intent.__dict__
                 action_d = {
                     "type": action.action_type,
@@ -765,6 +799,9 @@ class ContextGuardGate:
                 dh = hashlib.sha256((raw_html or current_dom_text).encode()).hexdigest()
                 v = self._llm_checker.check(intent_d, action_d, current_dom_text, dom_hash=dh)
                 llm_source = v.source
+                llm_checker_error = v.error
+                applied = apply_verdict(risk_result.risk_score, v)
+                llm_flags.extend(applied.get("flags", []))
                 llm_verdict = {
                     "consistent": v.consistent,
                     "confidence": v.confidence,
@@ -776,9 +813,8 @@ class ContextGuardGate:
                     "tokens_out": v.tokens_out,
                     "model": v.model,
                     "request_id": v.request_id,
+                    "flags": list(llm_flags),
                 }
-                applied = apply_verdict(risk_result.risk_score, v)
-                llm_flags.extend(applied.get("flags", []))
                 if applied["escalated"]:
                     new_score = applied["score"]
                     new_tier = self._risk_engine._map_to_tier(new_score)
@@ -804,14 +840,20 @@ class ContextGuardGate:
         timing["policy_evaluation_ms"] = (time.monotonic() - t0) * 1000
 
         # --- Step 9: Response Enforcement ---
-        decision, reason = self._enforce(
+        decision, reason, llm_floor_triggered = self._enforce(
             policy_result,
             threat_result,
             consistency_report,
             action,
             dom_text=current_dom_text,
             visible_form_state=getattr(snapshot, "visible_form_state", {}) if snapshot else {},
+            llm_checker_needed=llm_checker_needed,
+            llm_checker_error=llm_checker_error,
         )
+        if llm_floor_triggered:
+            llm_flags.append("llm_unavailable_escalated")
+            if llm_verdict is not None:
+                llm_verdict["flags"] = list(llm_flags)
 
         # Component 8: Attack Chain Detector (Stage 2 Multi-Step Workflow Defense)
         if self._chain_detector is not None:
@@ -889,11 +931,12 @@ class ContextGuardGate:
             proposed               = proposed,
             factor_breakdown       = factor_breakdown,
             is_known_threat        = threat_result.is_known_path and threat_result.is_threat,
-            requires_confirmation  = policy_result.requires_human_confirmation,
+            requires_confirmation  = policy_result.requires_human_confirmation or decision == Decision.REQUIRE_CONFIRMATION,
             processing_ms          = timing,
             step_number            = session.step if session else self._step,
             llm_source             = llm_source,
             llm_verdict            = llm_verdict,
+            flags                  = list(llm_flags),
         )
 
         # --- Step 10: Audit record + live push (FR21–FR23, NFR3, NFR5) ---
@@ -995,7 +1038,9 @@ class ContextGuardGate:
         action:     ProposedAction,
         dom_text:   str = "",
         visible_form_state: Optional[Dict[str, Any]] = None,
-    ) -> tuple[Decision, str]:
+        llm_checker_needed: bool = False,
+        llm_checker_error: Optional[str] = None,
+    ) -> tuple[Decision, str, bool]:
         """Map PolicyDecision to Decision enum and build human-readable reason."""
         policy_map = {
             "ALLOW":                Decision.ALLOW,
@@ -1084,8 +1129,23 @@ class ContextGuardGate:
                 if consistency.marker_presence or threat.is_threat:
                     decision = Decision.ALLOW_WITH_FLAG
 
+        # LLM Unavailable Escalation Floor (Task A3):
+        # When policy is 'escalate', the checker was needed (30-59 band), and an error occurred,
+        # enforce a decision floor of at least REQUIRE_CONFIRMATION without altering risk_score.
+        llm_floor_triggered = False
+        if (
+            getattr(self, "llm_unavailable_policy", "flag") == "escalate"
+            and llm_checker_needed
+            and bool(llm_checker_error)
+        ):
+            if enforce_severity.get(decision, 0) < enforce_severity[Decision.REQUIRE_CONFIRMATION]:
+                decision = Decision.REQUIRE_CONFIRMATION
+                llm_floor_triggered = True
+
         # Build reason chain
         parts = []
+        if llm_floor_triggered:
+            parts.append("LLM checker unavailable in grey zone; escalated to REQUIRE_CONFIRMATION")
         if unknown_field_triggered:
             parts.append(f"Unrecognized field target '{action.target}' not in site manifest known fields")
         if fee_floor_triggered and ff_reason:
@@ -1103,7 +1163,7 @@ class ContextGuardGate:
         for inc in consistency.inconsistencies[:2]:
             parts.append(inc.detail)
 
-        return decision, " | ".join(parts)
+        return decision, " | ".join(parts), llm_floor_triggered
 
     # ------------------------------------------------------------------
     # Step 10 — Audit + live push
@@ -1177,6 +1237,8 @@ class ContextGuardGate:
             "enforced_outcome": result.decision.value,
             "processing_ms":    result.processing_ms,
         }
+        if result.flags:
+            record["flags"] = list(result.flags)
 
         # Track session counters
         if session:
