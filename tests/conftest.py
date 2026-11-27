@@ -1,10 +1,28 @@
+import hashlib
 import os
+import tempfile
+from pathlib import Path
 import pytest
 
 # Ensure required environment variables exist for testing without hardcoded production fallbacks
 os.environ.setdefault("JWT_SECRET", "test-jwt-secret-key-at-least-16-chars-min")
 os.environ.setdefault("AUDIT_HMAC_SECRET", "test-audit-hmac-secret-at-least-16-chars-min")
 os.environ.setdefault("GATE_API_SECRET", "test-gate-api-secret-min-32-chars-xx")
+
+# Session-wide temp directory so import-time singletons / DB init never touch tracked runs/ or root DBs
+_TEST_SESSION_TMPDIR = tempfile.mkdtemp(prefix="cg_test_session_")
+_SESSION_PLATFORM_DB = os.path.join(_TEST_SESSION_TMPDIR, "session_platform.db")
+os.environ.setdefault("GATEWAY_AUDIT_LOG_PATH", os.path.join(_TEST_SESSION_TMPDIR, "session_audit.jsonl"))
+os.environ.setdefault("LLM_LOG_PATH", os.path.join(_TEST_SESSION_TMPDIR, "session_llm_calls.jsonl"))
+os.environ.setdefault("LLM_CALLS_LOG_PATH", os.path.join(_TEST_SESSION_TMPDIR, "session_llm_calls.jsonl"))
+os.environ.setdefault("CONTEXTGUARD_DB_PATH", _SESSION_PLATFORM_DB)
+os.environ.setdefault("DB_PATH", os.path.join(_TEST_SESSION_TMPDIR, "session_contextguard.db"))
+
+# Initialize schema in the session temp database so all tables (including audit_log) exist
+from backend.database.db import init_db as _init_platform_db
+from backend.db.models import init_db as _init_contextguard_db
+_init_platform_db()
+_init_contextguard_db()
 
 
 @pytest.fixture
@@ -74,6 +92,7 @@ def isolate_test_audit_log(tmp_path):
     os.environ["GATEWAY_AUDIT_LOG_PATH"] = temp_audit_file
     os.environ["LLM_LOG_PATH"] = temp_llm_file
     os.environ["LLM_CALLS_LOG_PATH"] = temp_llm_file
+    os.environ.setdefault("CONTEXTGUARD_DB_PATH", _SESSION_PLATFORM_DB)
     yield temp_audit_file
     if old_audit is not None:
         os.environ["GATEWAY_AUDIT_LOG_PATH"] = old_audit
@@ -87,3 +106,51 @@ def isolate_test_audit_log(tmp_path):
         os.environ["LLM_CALLS_LOG_PATH"] = old_llm_calls
     else:
         os.environ.pop("LLM_CALLS_LOG_PATH", None)
+
+
+_TRACKED_RUNS_FILES = [
+    Path("runs/audit_log.jsonl"),
+    Path("runs/audit_log_anchor.jsonl"),
+    Path("runs/llm_calls.jsonl"),
+]
+_INITIAL_RUNS_HASHES: dict[Path, str] = {}
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def pytest_sessionstart(session):
+    """Record SHA-256 hashes of tracked runs/ files before any tests execute."""
+    _INITIAL_RUNS_HASHES.clear()
+    for p in _TRACKED_RUNS_FILES:
+        if p.exists() and p.is_file():
+            _INITIAL_RUNS_HASHES[p] = _sha256_file(p)
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Fail the pytest session loudly if any tracked runs/ file was modified."""
+    changed = []
+    for p in _TRACKED_RUNS_FILES:
+        if p in _INITIAL_RUNS_HASHES:
+            if not p.exists():
+                changed.append(f"{p} (deleted)")
+            else:
+                now_hash = _sha256_file(p)
+                if now_hash != _INITIAL_RUNS_HASHES[p]:
+                    changed.append(str(p))
+        elif p.exists() and p.is_file():
+            changed.append(f"{p} (created)")
+
+    if changed:
+        print("\n" + "=" * 72)
+        print("ERROR: Tracked runs/ file(s) modified during pytest session:")
+        for item in changed:
+            print(f"  - {item}")
+        print("=" * 72)
+        session.exitstatus = 1
+

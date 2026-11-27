@@ -155,7 +155,7 @@ def test_audit_logging_full_traceability(gate):
     from contextguard.audit_log import compute_entry_hash, get_audit_logger
 
     get_audit_logger(gate.audit_log_path).flush()
-    audit_file = Path("runs/audit_log.jsonl")
+    audit_file = gate.audit_log_path
     assert audit_file.exists()
     lines = [line.strip() for line in audit_file.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert len(lines) >= 1

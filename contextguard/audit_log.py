@@ -157,14 +157,15 @@ class JsonlAuditLog:
     """
     def __init__(
         self,
-        log_path: Union[str, Path] = DEFAULT_JSONL_AUDIT_LOG,
+        log_path: Optional[Union[str, Path]] = None,
         anchor_path: Optional[Union[str, Path]] = None,
         auto_anchor: bool = True,
         batch_size: int = 50,
         flush_interval: float = 0.20,
         anchor_every_n: int = 50,
     ) -> None:
-        self.log_path = Path(log_path).resolve()
+        effective_path = log_path if log_path is not None else (os.getenv("GATEWAY_AUDIT_LOG_PATH") or DEFAULT_JSONL_AUDIT_LOG)
+        self.log_path = Path(effective_path).resolve()
         self.anchor_path = Path(anchor_path).resolve() if anchor_path else self._default_anchor_path(self.log_path)
         self.auto_anchor = auto_anchor
         self.batch_size = batch_size
@@ -410,7 +411,8 @@ def get_audit_logger(
     anchor_path: Optional[Union[str, Path]] = None,
 ) -> JsonlAuditLog:
     """Returns or registers the thread-safe JsonlAuditLog singleton for a given file path."""
-    target_path = Path(path or DEFAULT_JSONL_AUDIT_LOG).resolve()
+    effective_path = path if path is not None else (os.getenv("GATEWAY_AUDIT_LOG_PATH") or DEFAULT_JSONL_AUDIT_LOG)
+    target_path = Path(effective_path).resolve()
     resolved = str(target_path)
     with _REGISTRY_LOCK:
         if resolved not in _AUDIT_REGISTRY:

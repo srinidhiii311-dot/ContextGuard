@@ -17,6 +17,7 @@ Phase 0 security additions
 from __future__ import annotations
 
 import hashlib
+import os
 import time
 import uuid
 from typing import Any, Dict, List, Optional
@@ -309,7 +310,7 @@ def get_task_audit_trail(
     """Returns traceable append-only audit trail records for a task (FR21, FR23)."""
     from pathlib import Path
     import json
-    audit_file = Path("runs/audit_log.jsonl")
+    audit_file = Path(os.getenv("GATEWAY_AUDIT_LOG_PATH", "runs/audit_log.jsonl"))
     if audit_file.exists():
         records = []
         try:
