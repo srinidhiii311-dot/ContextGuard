@@ -337,6 +337,9 @@ def test_live_llm_provider_judge_telemetry():
 
     if not os.environ.get("GEMINI_API_KEY") and not os.environ.get("GOOGLE_API_KEY"):
         pytest.skip("GEMINI_API_KEY environment variable is not set.")
+    if os.environ.get("RUN_LIVE_LLM") != "1":
+        pytest.skip("live LLM test is opt-in: set RUN_LIVE_LLM=1")
+    pytest.importorskip("google.genai", reason="google-genai not installed")
 
     prompt = (
         "Evaluate this web agent action: User requested flight Chennai to Delhi. "
