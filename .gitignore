@@ -67,3 +67,7 @@ contextguard_kit/
 eval_data/
 
 
+scratch/
+runs_before_6d/
+data_original/
+eval_runs/
