@@ -310,6 +310,11 @@ def get_task_audit_trail(
     """Returns traceable append-only audit trail records for a task (FR21, FR23)."""
     from pathlib import Path
     import json
+    from contextguard.audit_log import flush_all_audit_loggers
+    try:
+        flush_all_audit_loggers()
+    except Exception:
+        pass
     audit_file = Path(os.getenv("GATEWAY_AUDIT_LOG_PATH", "runs/audit_log.jsonl"))
     if audit_file.exists():
         records = []
@@ -325,3 +330,4 @@ def get_task_audit_trail(
         except Exception:
             pass
     return get_audit_log(task_id=task_id, limit=limit)
+    
