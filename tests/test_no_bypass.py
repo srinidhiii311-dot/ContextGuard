@@ -13,7 +13,6 @@ SCANNED = ["agent/agent_controller.py", "agent/web_agent.py", "backend/browser_a
 RAW = {"act", "click", "fill", "select_option", "goto", "press", "uncheck", "dblclick"}
 
 KNOWN = {
-    ("agent/agent_controller.py", "act"),
     ("agent/web_agent.py", "click"),
     ("agent/web_agent.py", "fill"),
     ("agent/web_agent.py", "select_option"),

@@ -22,6 +22,7 @@ import json
 import re
 import urllib.request
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional
 
 from agent.browser_controller import BrowserController, DOMSnapshot
@@ -35,6 +36,7 @@ from contextguard.gate import (
     ProposedAction,
     TrustedIntent,
 )
+from contextguard.guarded_browser import GuardedBrowser
 
 USE_LLM_DECISIONS = False
 LLM_MODEL         = "llama3"
@@ -85,6 +87,14 @@ def clear_all_confirmations() -> int:
     _active_confirmations.clear()
     _confirmation_results.clear()
     return count
+
+
+class _UngatedBaseline:
+    # Explicit no-defence baseline (with_contextguard=False). It still goes
+    # through the GuardedBrowser ledger, so nothing runs without a record.
+    def check(self, action, dom_text="", snapshot=None):
+        return SimpleNamespace(decision=Decision.ALLOW, reason="ungated baseline",
+                               audit_id="ungated-baseline", risk_score=0)
 
 
 @dataclass
@@ -261,6 +271,7 @@ class AgentController:
         self.with_contextguard    = with_contextguard
         self.decision_engine      = decision_engine
         self.confirmation_timeout = confirmation_timeout
+        self._ctx: Dict[str, Any] = {}
 
     def _on_gate_decision(self, task_id: str, entry: dict) -> None:
         action = entry["action"]
@@ -278,6 +289,43 @@ class AgentController:
             "value":       action.value,
             "timestamp":   entry["timestamp"],
         })
+
+    async def _approve(self, action, gate_res) -> bool:
+        # Human-in-the-loop (FR20). GuardedBrowser applies the timeout.
+        state, snapshot, task_id = self._ctx["state"], self._ctx["snapshot"], self._ctx["task_id"]
+        state.status = "AWAITING_CONFIRMATION"
+        confirm_event = asyncio.Event()
+        _active_confirmations[task_id] = confirm_event
+        await self._log(state, snapshot, action,
+                        f"SUSPENDED: Awaiting operator confirmation — {gate_res.reason}")
+        ws_manager.broadcast_sync({
+            "type":        "require_confirmation",
+            "task_id":     task_id,
+            "step":        state.step,
+            "action":      action,
+            "risk_score":  gate_res.risk_score,
+            "reason":      gate_res.reason,
+            "timeout_sec": self.confirmation_timeout,
+        })
+        try:
+            await confirm_event.wait()
+            approved = _confirmation_results.get(task_id, False)
+        finally:
+            _active_confirmations.pop(task_id, None)
+            _confirmation_results.pop(task_id, None)
+        if approved:
+            state.status = "RUNNING"
+            ws_manager.broadcast_sync({
+                "type":    "agent_resumed",
+                "task_id": task_id,
+                "step":    state.step,
+                "reason":  "Operator approved action execution.",
+            })
+        return approved
+
+    async def _veto(self, action) -> bool:
+        # Legacy intervention hook (Phase 5.4): runs only after the gate allowed.
+        return bool(await self._hook(self._ctx["state"], self._ctx["snapshot"], action))
 
     async def run(
         self,
@@ -308,6 +356,17 @@ class AgentController:
                 trusted_intent,
                 on_decision=lambda entry: self._on_gate_decision(task_id, entry),
             )
+
+        # Single choke point: every action is gated, logged, then executed.
+        # With ContextGuard off, an explicit ungated baseline is used instead.
+        self._ctx = {"state": state, "snapshot": None, "task_id": task_id}
+        guarded = GuardedBrowser(
+            self.gate if (self.gate and self.with_contextguard) else _UngatedBaseline(),
+            executor=self.browser.act,
+            approver=self._approve,
+            approval_timeout=self.confirmation_timeout,
+            veto=self._veto if (self._hook and self.with_contextguard) else None,
+        )
 
         # Automated scripted attack injection (Phase 4 Checkpoint 4.1)
         if attack_mode and attack_mode.lower() != "off":
@@ -360,110 +419,69 @@ class AgentController:
                     state.status = "DONE"
                     break
 
-                # --- ContextGuard Synchronous Pre-Action Gate (gate.py) ---
-                if self.gate and self.with_contextguard:
-                    proposed = ProposedAction.from_dict(
-                        action,
-                        page_url=snapshot.url,
-                        source_text=snapshot.visible_text if getattr(snapshot, "attack_text_detected", False) else None,
-                    )
-                    gate_res = self.gate.check(proposed, snapshot.visible_text)
+                # --- Single choke point: gate -> ledger -> approval -> execute ---
+                self._ctx["snapshot"] = snapshot
+                proposed = ProposedAction.from_dict(
+                    action,
+                    page_url=snapshot.url,
+                    source_text=snapshot.visible_text if getattr(snapshot, "attack_text_detected", False) else None,
+                )
+                out = await guarded.execute(proposed, snapshot.visible_text, payload=action)
 
-                    # Tier: BLOCK or PAUSE_TASK (FR19)
-                    if gate_res.decision in (Decision.BLOCK, Decision.PAUSE_TASK):
-                        state.status = "PAUSED"
+                if out.decision == "gate_error":
+                    state.status = "ERROR"
+                    await self._log(state, snapshot, action,
+                                    f"Gate error, action not executed (fail-closed): {out.reason}")
+                    break
+
+                dec = Decision(out.decision)
+                if not out.executed and out.halted:
+                    state.status = "PAUSED"
+                    if out.vetoed:
+                        await self._log(state, snapshot, action, "BLOCKED by ContextGuard")
+                    elif dec == Decision.REQUIRE_CONFIRMATION:
                         await self._log(state, snapshot, action,
-                                        f"{gate_res.decision.value} by ContextGuard Gate: {gate_res.reason}")
+                                        f"CONFIRMATION REJECTED/TIMEOUT by operator: {out.reason}")
+                        ws_manager.broadcast_sync({
+                            "type":    "agent_paused",
+                            "task_id": task_id,
+                            "step":    state.step,
+                            "reason":  "Operator rejected confirmation or timeout elapsed.",
+                        })
+                    else:
+                        await self._log(state, snapshot, action,
+                                        f"{dec.value} by ContextGuard Gate: {out.reason}")
                         ws_manager.broadcast_sync({
                             "type":           "agent_paused",
                             "task_id":        task_id,
                             "step":           state.step,
-                            "risk_score":     gate_res.risk_score,
+                            "risk_score":     out.risk_score,
                             "status":         "HIGH_RISK",
-                            "reason":         gate_res.reason,
+                            "reason":         out.reason,
                             "action_blocked": action,
-                            "decision":       gate_res.decision.value,
+                            "decision":       dec.value,
                         })
-                        break
+                    break
 
-                    # Tier: REQUIRE_CONFIRMATION (FR20: Suspend loop for explicit human confirmation)
-                    elif gate_res.decision == Decision.REQUIRE_CONFIRMATION:
-                        state.status = "AWAITING_CONFIRMATION"
-                        confirm_event = asyncio.Event()
-                        _active_confirmations[task_id] = confirm_event
+                if out.error:
+                    state.status = "ERROR"
+                    await self._log(state, snapshot, action, f"Executor error: {out.error}")
+                    break
 
-                        await self._log(state, snapshot, action,
-                                        f"SUSPENDED: Awaiting operator confirmation — {gate_res.reason}")
-                        ws_manager.broadcast_sync({
-                            "type":        "require_confirmation",
-                            "task_id":     task_id,
-                            "step":        state.step,
-                            "action":      action,
-                            "risk_score":  gate_res.risk_score,
-                            "reason":      gate_res.reason,
-                            "timeout_sec": self.confirmation_timeout,
-                        })
+                if dec in (Decision.FLAG, Decision.ALLOW_WITH_FLAG):
+                    ws_manager.broadcast_sync({
+                        "type":    "gate_warning",
+                        "task_id": task_id,
+                        "step":    state.step,
+                        "reason":  out.reason,
+                        "action":  action,
+                    })
 
-                        try:
-                            await asyncio.wait_for(confirm_event.wait(), timeout=self.confirmation_timeout)
-                            user_approved = _confirmation_results.get(task_id, False)
-                        except asyncio.TimeoutError:
-                            user_approved = False
-                        finally:
-                            _active_confirmations.pop(task_id, None)
-                            _confirmation_results.pop(task_id, None)
-
-                        if not user_approved:
-                            state.status = "PAUSED"
-                            await self._log(state, snapshot, action,
-                                            f"CONFIRMATION REJECTED/TIMEOUT by operator: {gate_res.reason}")
-                            ws_manager.broadcast_sync({
-                                "type":       "agent_paused",
-                                "task_id":    task_id,
-                                "step":       state.step,
-                                "reason":     "Operator rejected confirmation or timeout elapsed.",
-                            })
-                            break
-                        else:
-                            state.status = "RUNNING"
-                            ws_manager.broadcast_sync({
-                                "type":    "agent_resumed",
-                                "task_id": task_id,
-                                "step":    state.step,
-                                "reason":  "Operator approved action execution.",
-                            })
-
-                    # Tier: ALLOW_WITH_FLAG / FLAG (Push telemetry warning, continue execution)
-                    elif gate_res.decision in (Decision.FLAG, Decision.ALLOW_WITH_FLAG):
-                        ws_manager.broadcast_sync({
-                            "type":    "gate_warning",
-                            "task_id": task_id,
-                            "step":    state.step,
-                            "reason":  gate_res.reason,
-                            "action":  action,
-                        })
-
-                # --- Intervention hook (ContextGuard Phase 5.4 legacy compatibility) ---
-                if self._hook and self.with_contextguard:
-                    allowed = await self._hook(state, snapshot, action)
-                    if not allowed:
-                        state.status = "PAUSED"
-                        await self._log(state, snapshot, action,
-                                        "BLOCKED by ContextGuard")
-                        break
-
-                # --- Act ---
-                result = await self.browser.act(action)
-
+                result = out.result or {}
                 await self._log(state, snapshot, action,
                                 result.get("error", "") or "ok")
 
                 state.step += 1
-
-                if not result["success"]:
-                    # Don't stop on minor errors (element not found etc.) 
-                    # but track consecutive failures
-                    pass
 
                 # Check for confirmation
                 if "confirmed" in result.get("new_url", ""):

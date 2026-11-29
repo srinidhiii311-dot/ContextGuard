@@ -6,7 +6,12 @@ It is the only code allowed to call the raw executor. Order of events:
 
     1. gate.check(action, dom_text)       (an exception is treated as BLOCK)
     2. decision is written to the ledger  (BEFORE anything is executed)
-    3. executor(action) runs only if the decision allows it
+    3. executor(payload) runs only if the decision allows it and the optional
+       veto hook (legacy intervention hook) agrees
+
+``payload`` is what the executor, approver and veto receive (default: the
+checked action itself). It lets a caller check a ProposedAction but execute
+the plain dict its browser layer expects.
 
 Decision ladder (one table for every agent):
 
@@ -47,6 +52,8 @@ class Outcome:
     halted: bool              # the agent session must stop
     result: Any = None
     error: Optional[str] = None
+    risk_score: Optional[float] = None
+    vetoed: bool = False
 
 
 class GuardedBrowser:
@@ -57,6 +64,7 @@ class GuardedBrowser:
         approver: Optional[Approver] = None,
         approval_timeout: float = 30.0,
         on_record: Optional[Callable[[Dict[str, Any]], None]] = None,
+        veto: Optional[Callable[[Any], Awaitable[bool]]] = None,
     ) -> None:
         if gate is None:
             raise ValueError("GuardedBrowser requires a gate")
@@ -67,6 +75,7 @@ class GuardedBrowser:
         self._approver = approver
         self._timeout = approval_timeout
         self._on_record = on_record
+        self._veto = veto
         self.ledger: List[Dict[str, Any]] = []
 
     @classmethod
@@ -97,7 +106,9 @@ class GuardedBrowser:
         except Exception:  # timeout, cancellation of the approver, any error
             return False
 
-    async def execute(self, action: Any, dom_text: str = "", snapshot: Any = None) -> Outcome:
+    async def execute(self, action: Any, dom_text: str = "", snapshot: Any = None,
+                      payload: Any = None) -> Outcome:
+        subject = action if payload is None else payload
         try:
             res = (self._gate.check(action, dom_text) if snapshot is None
                    else self._gate.check(action, dom_text, snapshot))
@@ -111,12 +122,13 @@ class GuardedBrowser:
         dec_name = getattr(dec, "value", str(dec))
         audit_id = getattr(res, "audit_id", None)
         reason = getattr(res, "reason", "") or ""
+        risk = getattr(res, "risk_score", None)
 
         approved: Optional[bool] = None
         if dec in EXECUTE_DECISIONS:
             allow = True
         elif dec in APPROVABLE_DECISIONS:
-            approved = await self._ask(action, res)
+            approved = await self._ask(subject, res)
             allow = approved
         else:
             allow = False
@@ -124,13 +136,26 @@ class GuardedBrowser:
         entry = self._record({"decision": dec_name, "audit_id": audit_id,
                               "approved": approved, "allowed": allow, "executed": False})
         if not allow:
-            return Outcome(False, dec_name, audit_id, reason, approved, halted=True)
+            return Outcome(False, dec_name, audit_id, reason, approved, halted=True,
+                           risk_score=risk)
+
+        if self._veto is not None:
+            try:
+                agreed = bool(await self._veto(subject))
+            except Exception:      # a failing veto hook denies (fail closed)
+                agreed = False
+            if not agreed:
+                entry["allowed"] = False
+                entry["vetoed"] = True
+                return Outcome(False, dec_name, audit_id, reason, approved, halted=True,
+                               risk_score=risk, vetoed=True)
 
         try:
-            result = await self._executor(action)
+            result = await self._executor(subject)
         except Exception as exc:
             entry["error"] = repr(exc)
             return Outcome(False, dec_name, audit_id, reason, approved, halted=False,
-                           error=repr(exc))
+                           error=repr(exc), risk_score=risk)
         entry["executed"] = True
-        return Outcome(True, dec_name, audit_id, reason, approved, halted=False, result=result)
+        return Outcome(True, dec_name, audit_id, reason, approved, halted=False,
+                       result=result, risk_score=risk)

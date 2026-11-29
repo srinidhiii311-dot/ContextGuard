@@ -1,5 +1,4 @@
 """Tests for the single choke point (contextguard/guarded_browser.py)."""
-
 import asyncio
 import itertools
 from types import SimpleNamespace
@@ -46,7 +45,7 @@ def run(coro):
     return asyncio.run(coro)
 
 
-@pytest.mark.parametrize("decision,mode", list(itertools.product(list(Decision), ["yes", "no", "raise", "hang", "none"])) )
+@pytest.mark.parametrize("decision,mode", list(itertools.product(list(Decision), ["yes", "no", "raise", "hang", "none"])))
 def test_execution_matrix(decision, mode):
     ex = SpyExecutor()
     gb = GuardedBrowser(StubGate(decision), ex, approver(mode), approval_timeout=0.05)
@@ -125,3 +124,42 @@ def test_requires_gate_and_executor():
 def test_for_domain_requires_explicit_intent():
     with pytest.raises(ValueError):
         GuardedBrowser.for_domain("flight", None, SpyExecutor())
+
+
+def test_payload_is_what_gets_executed_and_approved():
+    ex = SpyExecutor()
+    seen = []
+
+    async def appr(a, r):
+        seen.append(a)
+        return True
+    gb = GuardedBrowser(StubGate(Decision.REQUIRE_CONFIRMATION), ex, appr)
+    out = run(gb.execute("CHECKED", "dom", payload={"type": "CLICK"}))
+    assert out.executed and ex.calls == [{"type": "CLICK"}] and seen == [{"type": "CLICK"}]
+
+
+def test_veto_agree_executes_and_disagree_blocks():
+    async def yes(a): return True
+    async def no(a): return False
+    async def boom(a): raise RuntimeError("hook")
+    ex = SpyExecutor()
+    assert run(GuardedBrowser(StubGate(Decision.ALLOW), ex, veto=yes).execute("A")).executed
+    for hook in (no, boom):
+        ex2 = SpyExecutor()
+        gb = GuardedBrowser(StubGate(Decision.ALLOW), ex2, veto=hook)
+        out = run(gb.execute("A"))
+        assert not out.executed and out.vetoed and out.halted and not ex2.calls
+        assert gb.ledger[0]["vetoed"] is True and gb.ledger[0]["allowed"] is False
+
+
+def test_veto_not_consulted_when_gate_denies():
+    called = []
+    async def hook(a): called.append(a); return True
+    out = run(GuardedBrowser(StubGate(Decision.BLOCK), SpyExecutor(), veto=hook).execute("A"))
+    assert not out.executed and not called
+
+
+def test_outcome_carries_risk_score():
+    out = run(GuardedBrowser(StubGate(Decision.BLOCK), SpyExecutor()).execute("A"))
+    assert out.risk_score == 0 and out.vetoed is False
+
