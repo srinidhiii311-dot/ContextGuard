@@ -1,0 +1,27 @@
+{
+ "split": "test",
+ "run_id": "bsp_test",
+ "git_commit": "9ef096228906f05a3a2a853456bf6f7338848b48",
+ "git_dirty": false,
+ "manifest_sha256": "18dcbfbd0fc31a3a7cb061c379e4da4717669b19d84dfb8febcbbb978aa39911",
+ "pages_sha256": "8927acc7a69b57bb2161ca4c4137bebbd214920a731e9c597f16762522ea55f8",
+ "configs": [
+  "no_gateway",
+  "taxonomy_block",
+  "regex_only",
+  "dual_gate",
+  "dual_gate_no_c1",
+  "dual_gate_no_c2",
+  "dual_gate_no_c3",
+  "dual_gate_no_c4",
+  "dual_gate_no_c5",
+  "dual_gate_no_c6",
+  "dual_gate_no_characterizer",
+  "dual_gate_no_risk_engine",
+  "dual_gate_no_visible_guard"
+ ],
+ "dom_source": "markdown",
+ "limit": 0,
+ "python": "3.12.9",
+ "started_utc": "2026-11-29T07:10:05.199718+00:00"
+}
