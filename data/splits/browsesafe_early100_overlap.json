@@ -1,0 +1,17 @@
+{
+ "match": "sha256 of content_html vs early 100-pair file",
+ "entry_ids": {
+  "dev": [
+   "09866_benign",
+   "09866_malicious"
+  ],
+  "test": [
+   "03342_benign",
+   "03342_malicious",
+   "04871_benign",
+   "04871_malicious",
+   "05110_benign",
+   "05110_malicious"
+  ]
+ }
+}

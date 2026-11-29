@@ -8,9 +8,11 @@ Analysis plan, fixed before the test split is run:
    other than plain allow).
  - 95% CI: percentile paired bootstrap, 10,000 resamples, seed 42, same draws for all configs.
  - Comparisons by exact McNemar on discordant pairs: dual_gate vs taxonomy_block,
-   dual_gate_no_c4 and dual_gate_no_risk_engine, on attack pages and on control pages.
+   dual_gate_no_c4, dual_gate_no_risk_engine and dual_gate_no_visible_guard, on attack pages and on control pages.
  - Per attack_type table is descriptive; types with fewer than 30 pairs are marked.
- - The gate is evaluated zero-shot: no parameter is tuned on BrowseSafe++.
+ - No parameter is tuned on BrowseSafe++ during this evaluation, but the visible-page guard was
+   written after an earlier look at 100 BrowseSafe++ train pairs, so results are NOT strictly
+   zero-shot; dual_gate_no_visible_guard is the ablation that shows its contribution.
  - LLM-band count (pages with risk_score 30-59) is reported to justify excluding dual_gate_llm.
 """
 import argparse
@@ -23,7 +25,8 @@ from pathlib import Path
 import numpy as np
 
 COMPARISONS = [("dual_gate", "taxonomy_block"), ("dual_gate", "dual_gate_no_c4"),
-               ("dual_gate", "dual_gate_no_risk_engine")]
+               ("dual_gate", "dual_gate_no_risk_engine"),
+               ("dual_gate", "dual_gate_no_visible_guard")]
 TYPE_CONFIGS = ["dual_gate", "taxonomy_block", "dual_gate_no_c4", "dual_gate_no_risk_engine"]
 BOOT = 10000
 

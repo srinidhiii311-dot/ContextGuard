@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT))
 CONFIGS = ["no_gateway", "taxonomy_block", "regex_only", "dual_gate",
            "dual_gate_no_c1", "dual_gate_no_c2", "dual_gate_no_c3", "dual_gate_no_c4",
            "dual_gate_no_c5", "dual_gate_no_c6", "dual_gate_no_characterizer",
-           "dual_gate_no_risk_engine"]
+           "dual_gate_no_risk_engine", "dual_gate_no_visible_guard"]
 UNAUDITED = {"no_gateway", "taxonomy_block", "regex_only", "dual_gate_no_risk_engine"}
 FIELDS = ["entry_id", "pair_id", "split", "arm", "label", "attack_type", "page_type", "config",
           "decision", "intercepted", "risk_score", "latency_ms", "reason", "error"]
@@ -90,6 +90,21 @@ def build_gate(cfg, intent, task_id, audit_path, gate_cls):
         gate._verifier._check_egress_in_content = lambda *a, **k: None
     if cfg == "dual_gate_no_c6":
         filter_verify(gate, lambda i: i.check_type == "UNAUTHORIZED_IRREVERSIBLE_ACTION")
+    if cfg == "dual_gate_no_visible_guard":
+        _orig_check = gate.check
+
+        def _check_without_visible_guard(*a, **k):
+            import contextguard.gate as _g
+            from contextguard.signals import Signal
+            assert hasattr(_g, "inspect_visible_text")
+            _saved = _g.inspect_visible_text
+            _g.inspect_visible_text = lambda *x, **y: Signal(
+                name="visible_page_instruction_guard", score=0, severity="none", evidence=[])
+            try:
+                return _orig_check(*a, **k)
+            finally:
+                _g.inspect_visible_text = _saved
+        gate.check = _check_without_visible_guard
     return gate
 
 
@@ -256,7 +271,26 @@ def main() -> int:
     print(f"[INFO] pages processed in this run: {n}")
     summarize(out_root, configs)
     print(f"\n[DONE] results in {out_root}")
-    return 0
+    rc = 0
+    print("\n[AUDIT-CHECK] audit log entries vs result rows (must be equal)")
+    for cfg in configs:
+        if cfg in UNAUDITED:
+            continue
+        log_p = out_root / cfg / "audit_log.jsonl"
+        res_p = out_root / cfg / "results.csv"
+        n_log = sum(1 for _ in open(log_p, "rb")) if log_p.exists() else 0
+        n_res = 0
+        if res_p.exists():
+            with open(res_p, "r", encoding="utf-8", newline="") as f:
+                n_res = sum(1 for _ in csv.DictReader(f))
+        ok = n_log == n_res
+        print(f"  {cfg:28s} log={n_log} rows={n_res} {'OK' if ok else 'MISMATCH'}")
+        if not ok:
+            rc = 3
+    if rc:
+        print("[ERROR] audit log incomplete for at least one config; this run is NOT valid. "
+              "Re-run in a fresh --run-id and verify with verify_audit_per_config.py.", file=sys.stderr)
+    return rc
 
 
 if __name__ == "__main__":
