@@ -1,4 +1,4 @@
-# Python
+﻿# Python
 __pycache__/
 *.py[cod]
 *.pyo
@@ -74,3 +74,7 @@ eval_runs/
 scratch/
 runs_before_6d/
 data_original/
+
+# secrets
+.env
+.env.*
