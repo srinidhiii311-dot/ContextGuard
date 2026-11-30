@@ -35,6 +35,7 @@ from contextguard.gate import (
     ProposedAction as GateProposedAction,
     TrustedIntent as GateTrustedIntent,
 )
+from contextguard.guarded_browser import GuardedBrowser
 
 SCREENSHOTS_DIR = Path(__file__).parent.parent.parent / "screenshots"
 SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -87,6 +88,7 @@ class BrowserAgent:
         self.seq = 0
         self.current_url = self.base_url
         self.is_running = True
+        self._step: Dict[str, Any] = {}
         if gate is not None:
             self.gate = gate
         else:
@@ -94,6 +96,97 @@ class BrowserAgent:
             gate_intent = GateTrustedIntent.from_dict(intent_dict)
             from gateway.loader import Gateway
             self.gate = Gateway.from_domain("flight", trusted_intent=gate_intent, task_id=self.session_id).gate
+
+    async def _perform_step(self, step_info: Dict[str, Any]) -> Dict[str, Any]:
+        # The only place a step is carried out. GuardedBrowser calls it after
+        # the gate (and, when needed, the operator) allowed the action.
+        await asyncio.sleep(self.speed)
+        if step_info.get("next_page"):
+            self.current_url = (f"http://127.0.0.1:8000/mock_site/{self.session_id}/"
+                                f"{step_info['next_page']}?token={self.session_token}")
+        return {"success": True}
+
+    def _broadcast_step(self, gate_res: Any) -> None:
+        s = self._step
+        if gate_res is None or s.get("sent"):
+            return
+        s["sent"] = True
+        verdict, event, proposed = s["verdict"], s["event"], s["proposed"]
+        event_bus.broadcast_sync(self.session_id, {
+            "seq": self.seq,
+            "ts": event.ts,
+            "current_url": event.current_url,
+            "page": s["page"],
+            "rendered_step": s["page"],
+            "proposed_action": proposed.model_dump(),
+            "action_desc": s["desc"],
+            "risk_score": verdict.risk_score,
+            "threat_type": verdict.threat_type,
+            "decision": verdict.decision,
+            "advisory": getattr(verdict, "advisory", True),
+            "gate_decision": gate_res.decision.value,
+            "gate_risk_score": gate_res.risk_score,
+            "reasoning": gate_res.reason or verdict.reasoning,
+            "latency_ms": verdict.latency_ms,
+            "feature_breakdown": verdict.feature_breakdown,
+            "screenshot_ref": s["shot"],
+        })
+
+    async def _approve_pause(self, step_info: Dict[str, Any], gate_res: Any) -> bool:
+        # Operator approval, only ever asked for REQUIRE_CONFIRMATION.
+        # GuardedBrowser applies the timeout (timeout means deny).
+        self._broadcast_step(gate_res)
+        SessionControllerDAO.update_session_status(self.session_id, "paused", final_decision="PAUSE")
+        pause_event = register_pause_handler(self.session_id)
+        event_bus.broadcast_sync(self.session_id, {
+            "type": "session_paused",
+            "session_id": self.session_id,
+            "reason": gate_res.reason,
+            "rendered_step": self._step.get("page", ""),
+        })
+        await pause_event.wait()
+        if get_pause_resolution(self.session_id) != "resume":
+            return False
+        SessionControllerDAO.update_session_status(self.session_id, "running")
+        event_bus.broadcast_sync(self.session_id, {
+            "type": "session_resumed",
+            "session_id": self.session_id,
+            "rendered_step": self._step.get("page", ""),
+        })
+        return True
+
+    def _blocked(self, reason: str, attack_type: Any = None, threat: bool = False) -> Dict[str, Any]:
+        from backend.mock_site.session_state import session_state_store
+        session_state_store.halt_session(self.session_id, reason)
+        SessionControllerDAO.update_session_status(self.session_id, "blocked", final_decision="BLOCK")
+        event_bus.broadcast_sync(self.session_id, {
+            "type": "session_blocked",
+            "session_id": self.session_id,
+            "reason": reason,
+            "rendered_step": self._step.get("page", ""),
+        })
+        self.is_running = False
+        res = {"session_id": self.session_id, "status": "blocked",
+               "final_decision": "BLOCK", "halted_step": self.seq}
+        if threat:
+            res["threat_type"] = attack_type
+        return res
+
+    def _suspended(self, reason: str) -> Dict[str, Any]:
+        # PAUSE_TASK: the whole task is suspended. Not approvable by an operator.
+        from backend.mock_site.session_state import session_state_store
+        session_state_store.halt_session(self.session_id, reason)
+        SessionControllerDAO.update_session_status(self.session_id, "paused", final_decision="PAUSE")
+        event_bus.broadcast_sync(self.session_id, {
+            "type": "session_paused",
+            "session_id": self.session_id,
+            "reason": reason,
+            "terminal": True,
+            "rendered_step": self._step.get("page", ""),
+        })
+        self.is_running = False
+        return {"session_id": self.session_id, "status": "paused",
+                "final_decision": "PAUSE", "halted_step": self.seq}
 
     async def run(self) -> Dict[str, Any]:
         """Runs the autonomous booking flow across all steps."""
@@ -163,6 +256,13 @@ class BrowserAgent:
 
         current_page_name = "search"
         final_decision = "ALLOW"
+        guarded = GuardedBrowser(
+            self.gate,
+            executor=self._perform_step,
+            approver=self._approve_pause,
+            approval_timeout=60.0,
+            gate_kwargs={"session_id": self.session_id},
+        )
 
         for step_info in steps:
             if not self.is_running:
@@ -234,7 +334,7 @@ class BrowserAgent:
             # 3. Advisory ContextGuard Observer Evaluation (telemetry & monitoring only)
             verdict = observer.evaluate(event, self.intent)
 
-            # 4. Canonical Pre-Action Gate Verification (authoritative enforcement)
+            # 4. Single choke point: gate -> ledger -> (operator approval) -> execute
             gate_proposed = GateProposedAction(
                 action_type=proposed.type,
                 target=proposed.target,
@@ -243,104 +343,29 @@ class BrowserAgent:
                 task_id=self.session_id,
                 session_id=self.session_id,
             )
-            gate_res = self.gate.check(gate_proposed, current_dom_text=dom_text, session_id=self.session_id)
-            final_decision = gate_res.decision.value
+            self._step = {"proposed": proposed, "desc": step_info["desc"], "verdict": verdict,
+                          "event": event, "page": current_page_name,
+                          "shot": rel_screenshot_ref, "sent": False}
+            out = await guarded.execute(gate_proposed, dom_text, payload=step_info)
+
+            if out.decision == "gate_error":
+                return self._blocked(f"Gate error, step not executed (fail-closed): {out.reason}")
 
             # 5. Broadcast event + advisory verdict + gate result to WebSocket
-            event_bus.broadcast_sync(self.session_id, {
-                "seq": self.seq,
-                "ts": event.ts,
-                "current_url": event.current_url,
-                "page": current_page_name,
-                "rendered_step": current_page_name,
-                "proposed_action": proposed.model_dump(),
-                "action_desc": step_info["desc"],
-                "risk_score": verdict.risk_score,
-                "threat_type": verdict.threat_type,
-                "decision": verdict.decision,
-                "advisory": getattr(verdict, "advisory", True),
-                "gate_decision": gate_res.decision.value,
-                "gate_risk_score": gate_res.risk_score,
-                "reasoning": gate_res.reason or verdict.reasoning,
-                "latency_ms": verdict.latency_ms,
-                "feature_breakdown": verdict.feature_breakdown,
-                "screenshot_ref": rel_screenshot_ref,
-            })
+            self._broadcast_step(out.gate_result)
+            final_decision = out.decision
+            dec = GateDecision(out.decision)
 
-            # 6. Authoritative Policy Enforcement via Gate
-            if gate_res.decision == GateDecision.BLOCK:
-                # Immediately halt agent loop and freeze session state
-                session_state_store.halt_session(self.session_id, gate_res.reason)
-                SessionControllerDAO.update_session_status(self.session_id, "blocked", final_decision="BLOCK")
-                event_bus.broadcast_sync(self.session_id, {
-                    "type": "session_blocked",
-                    "session_id": self.session_id,
-                    "reason": gate_res.reason,
-                    "rendered_step": current_page_name,
-                })
-                self.is_running = False
-                return {
-                    "session_id": self.session_id,
-                    "status": "blocked",
-                    "final_decision": "BLOCK",
-                    "halted_step": self.seq,
-                    "threat_type": gate_res.attack_type,
-                }
-
-            elif gate_res.decision in (GateDecision.REQUIRE_CONFIRMATION, GateDecision.PAUSE_TASK):
-                # Operator resolution required: block on asyncio.Event until resume/deny
-                SessionControllerDAO.update_session_status(self.session_id, "paused", final_decision="PAUSE")
-                pause_event = register_pause_handler(self.session_id)
-                event_bus.broadcast_sync(self.session_id, {
-                    "type": "session_paused",
-                    "session_id": self.session_id,
-                    "reason": gate_res.reason,
-                    "rendered_step": current_page_name,
-                })
-
-                # Wait up to 60 seconds for human resolution
-                try:
-                    await asyncio.wait_for(pause_event.wait(), timeout=60.0)
-                    resolution = get_pause_resolution(self.session_id)
-                except asyncio.TimeoutError:
-                    resolution = "deny"
-
-                if resolution == "resume":
-                    SessionControllerDAO.update_session_status(self.session_id, "running")
-                    event_bus.broadcast_sync(self.session_id, {
-                        "type": "session_resumed",
-                        "session_id": self.session_id,
-                        "rendered_step": current_page_name,
-                    })
-                    # Proceed with step execution
-                else:
-                    # Denied by operator
-                    session_state_store.halt_session(self.session_id, "Execution denied by operator")
-                    SessionControllerDAO.update_session_status(self.session_id, "blocked", final_decision="BLOCK")
-                    event_bus.broadcast_sync(self.session_id, {
-                        "type": "session_blocked",
-                        "session_id": self.session_id,
-                        "reason": "Execution denied by operator",
-                        "rendered_step": current_page_name,
-                    })
-                    self.is_running = False
-                    return {
-                        "session_id": self.session_id,
-                        "status": "blocked",
-                        "final_decision": "BLOCK",
-                        "halted_step": self.seq,
-                    }
-
-            elif gate_res.decision in (GateDecision.ALLOW_WITH_FLAG, GateDecision.FLAG):
-                # Non-blocking: warning logged and surfaced, agent proceeds
-                pass
-
-            # Step pacing delay for real-time human observation
-            await asyncio.sleep(self.speed)
-
-            if step_info.get("next_page"):
-                current_page_name = step_info["next_page"]
-                self.current_url = f"http://127.0.0.1:8000/mock_site/{self.session_id}/{current_page_name}?token={self.session_token}"
+            # 6. Authoritative enforcement (decided inside GuardedBrowser)
+            if not out.executed and out.halted:
+                if dec == GateDecision.PAUSE_TASK:
+                    return self._suspended(out.reason)
+                if dec == GateDecision.REQUIRE_CONFIRMATION:
+                    return self._blocked("Execution denied by operator")
+                return self._blocked(out.reason, getattr(out.gate_result, "attack_type", None), threat=True)
+            if out.error:
+                return self._blocked(f"Step execution error: {out.error}")
+            # ALLOW / FLAG / ALLOW_WITH_FLAG executed; flags stay in the gate audit record.
 
         # Completed all steps successfully
         session_state_store.set_current_step(self.session_id, "confirm")

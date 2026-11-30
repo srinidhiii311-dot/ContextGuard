@@ -239,11 +239,14 @@ def test_2_static_scan_browser_action_passes_through_gate():
             for subnode in ast.walk(node):
                 if isinstance(subnode, ast.Call):
                     # Check for self.gate.check(...) call
-                    if isinstance(subnode.func, ast.Attribute) and subnode.func.attr == "check":
+                    if isinstance(subnode.func, ast.Attribute) and (
+                        subnode.func.attr == "check"
+                        or (subnode.func.attr == "execute" and ast.unparse(subnode.func.value) == "guarded")
+                    ):
                         found_gate_check = True
                         break
 
-    assert found_gate_check, "BrowserAgent.run must call self.gate.check before action execution"
+    assert found_gate_check, "BrowserAgent.run must call the gate (directly or via guarded.execute) before action execution"
 
     # 2. Inspect agent/web_agent.py
     web_agent_path = Path("agent/web_agent.py")

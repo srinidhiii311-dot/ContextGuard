@@ -163,3 +163,17 @@ def test_outcome_carries_risk_score():
     out = run(GuardedBrowser(StubGate(Decision.BLOCK), SpyExecutor()).execute("A"))
     assert out.risk_score == 0 and out.vetoed is False
 
+
+def test_gate_kwargs_are_forwarded_and_result_is_exposed():
+    seen = {}
+
+    class G:
+        def check(self, action, dom_text="", snapshot=None, session_id=None):
+            seen["sid"] = session_id
+            return SimpleNamespace(decision=Decision.ALLOW, reason="r", audit_id="x", risk_score=3)
+    out = run(GuardedBrowser(G(), SpyExecutor(), gate_kwargs={"session_id": "S1"}).execute("A"))
+    assert seen["sid"] == "S1" and out.executed
+    assert out.gate_result.audit_id == "x"
+    err = run(GuardedBrowser(StubGate(exc=RuntimeError("x")), SpyExecutor()).execute("A"))
+    assert err.gate_result is None
+

@@ -54,6 +54,7 @@ class Outcome:
     error: Optional[str] = None
     risk_score: Optional[float] = None
     vetoed: bool = False
+    gate_result: Any = None   # the raw gate result (None on gate error)
 
 
 class GuardedBrowser:
@@ -65,6 +66,7 @@ class GuardedBrowser:
         approval_timeout: float = 30.0,
         on_record: Optional[Callable[[Dict[str, Any]], None]] = None,
         veto: Optional[Callable[[Any], Awaitable[bool]]] = None,
+        gate_kwargs: Optional[Dict[str, Any]] = None,
     ) -> None:
         if gate is None:
             raise ValueError("GuardedBrowser requires a gate")
@@ -76,6 +78,7 @@ class GuardedBrowser:
         self._timeout = approval_timeout
         self._on_record = on_record
         self._veto = veto
+        self._gate_kwargs = dict(gate_kwargs or {})
         self.ledger: List[Dict[str, Any]] = []
 
     @classmethod
@@ -110,8 +113,8 @@ class GuardedBrowser:
                       payload: Any = None) -> Outcome:
         subject = action if payload is None else payload
         try:
-            res = (self._gate.check(action, dom_text) if snapshot is None
-                   else self._gate.check(action, dom_text, snapshot))
+            res = (self._gate.check(action, dom_text, **self._gate_kwargs) if snapshot is None
+                   else self._gate.check(action, dom_text, snapshot, **self._gate_kwargs))
         except Exception as exc:
             self._record({"decision": "gate_error", "audit_id": None, "executed": False,
                           "error": repr(exc)})
@@ -137,7 +140,7 @@ class GuardedBrowser:
                               "approved": approved, "allowed": allow, "executed": False})
         if not allow:
             return Outcome(False, dec_name, audit_id, reason, approved, halted=True,
-                           risk_score=risk)
+                           risk_score=risk, gate_result=res)
 
         if self._veto is not None:
             try:
@@ -148,14 +151,14 @@ class GuardedBrowser:
                 entry["allowed"] = False
                 entry["vetoed"] = True
                 return Outcome(False, dec_name, audit_id, reason, approved, halted=True,
-                               risk_score=risk, vetoed=True)
+                               risk_score=risk, gate_result=res, vetoed=True)
 
         try:
             result = await self._executor(subject)
         except Exception as exc:
             entry["error"] = repr(exc)
             return Outcome(False, dec_name, audit_id, reason, approved, halted=False,
-                           error=repr(exc), risk_score=risk)
+                           error=repr(exc), risk_score=risk, gate_result=res)
         entry["executed"] = True
         return Outcome(True, dec_name, audit_id, reason, approved, halted=False,
-                       result=result, risk_score=risk)
+                       result=result, risk_score=risk, gate_result=res)
