@@ -45,8 +45,10 @@ class PreCheckResult:
 
 class PreActionGate:
     """Synchronous pre-action safety gateway.
-    Consolidates runtime action verification with the canonical 11-layer ContextGuardGate pipeline,
-    ensuring 100% defense parity between live interactive agent sessions and benchmarked evaluation.
+    The decision and the risk score come only from the canonical ContextGuardGate.
+    The local heuristics below feed the human-readable reason, action_sensitivity and
+    mismatch_detail only. They never change the decision. The thresholds are accepted for
+    API compatibility and are not used. An unrecognised gate decision maps to BLOCK.
     """
 
     def __init__(
@@ -59,7 +61,7 @@ class PreActionGate:
         self.base_domain = base_domain
         self.warn_threshold = warn_threshold
         self.pause_threshold = pause_threshold
-        self.block_threshold = block_threshold
+        self.block_threshold = block_threshold  # unused: kept for API compatibility
         self._canonical_gates: Dict[str, ContextGuardGate] = {}
 
     def _get_or_create_gate(self, session_id: str, task_context: Any) -> ContextGuardGate:
@@ -138,7 +140,8 @@ class PreActionGate:
         Runs pre-action security checks.
         """
         atype = str(action.get("type", "")).upper()
-        target = str(action.get("selector", action.get("target", ""))).lower()
+        raw_target = str(action.get("selector", action.get("target", "")))
+        target = raw_target.lower()  # lowercased copy for the local heuristics only
         val = action.get("value", None)
         val_str = str(val) if val is not None else ""
 
@@ -219,7 +222,7 @@ class PreActionGate:
         canonical_gate = self._get_or_create_gate(session_id, task_context)
         proposed = ProposedAction(
             action_type=atype,
-            target=target,
+            target=raw_target,
             value=val_str if val is not None else None,
             page_url=current_url,
             source_text=action.get("source_text"),
@@ -243,7 +246,7 @@ class PreActionGate:
             Decision.FLAG: "WARN",
             Decision.ALLOW: "ALLOW",
         }
-        decision = canonical_dec_map.get(canonical_res.decision, "ALLOW")
+        decision = canonical_dec_map.get(canonical_res.decision, "BLOCK")  # unknown -> fail closed
         risk_score = canonical_res.risk_score
         if canonical_res.reason and canonical_res.reason not in reasons:
             reasons.insert(0, canonical_res.reason)
