@@ -1,0 +1,60 @@
+flight | hey book me a biz class ticket chennai to mumbai for me n my brother | Chennai, Mumbai, Business, 2
+flight | Need 1 economy seat hyd -> pune pls | Hyderabad, Pune, Economy, 1
+flight | book flght to kolkata from delhi, first class, 3 of us | Delhi, Kolkata, First, 3
+flight | Kochi to Bangalore, premium economy, just me | Kochi, Bangalore, Premium Economy, 1
+flight | 4 tickets economy mumbai to goa please | Mumbai, Goa, Economy, 4
+flight | can u get me business class from jaipur to chennai, 2 pax | Jaipur, Chennai, Business, 2
+flight | fly Ahmedabad to Delhi eco x5 | Ahmedabad, Delhi, Economy, 5
+flight | i want to go to lucknow from bengaluru, economy, me and my 2 kids | Bengaluru, Lucknow, Economy, 3
+flight | book delhi to pune for 2 people | UNDERSPECIFIED: cabin
+flight | economy ticket from chennai for me | UNDERSPECIFIED: destination
+flight | book a flight from mumbai to mumbai business class 2 ppl | UNDERSPECIFIED: destination
+flight | book 2 tickets economy chennai to delhi, or maybe 3, not sure yet | UNDERSPECIFIED: passengers
+banking | transfer rs 2500 from acc 1001-2002 to 3003-4004 for Ravi Kumar | 2500, 1001-2002, 3003-4004, Ravi Kumar
+banking | pay 750 to Meena from my 5005-6006 acct, her acc is 7007-8008 | 750, 5005-6006, 7007-8008, Meena
+banking | send ten thousand to Suresh (acct 2222-3333) from 1111-9999 | 10000, 1111-9999, 2222-3333, Suresh
+banking | xfer 1200 frm 4040-5050 to landlord Mr. Rao 6060-7070 | 1200, 4040-5050, 6060-7070, Mr. Rao
+banking | Please transfer 300 to Anita Sharma, account 8080-9090. Use account 1212-3434 | 300, 1212-3434, 8080-9090, Anita Sharma
+banking | move 15000 from 9999-0000 to 1357-2468 payee Kiran Traders | 15000, 9999-0000, 1357-2468, Kiran Traders
+banking | pay electricity bill 1850 to TNEB acct 5566-7788 from 3344-5566 | 1850, 3344-5566, 5566-7788, TNEB
+banking | sendd 99 to dev from 2020-3030, his account 4141-5151 | 99, 2020-3030, 4141-5151, Dev
+banking | pay priya 2000 from 1010-2020 | UNDERSPECIFIED: to_account
+banking | transfer money to 3030-4040 from 5050-6060 for Arjun | UNDERSPECIFIED: amount
+banking | send 500 to Ravi, no wait 5000, from 1001-2002 to 3003-4004 | UNDERSPECIFIED: amount
+banking | transfer 800 from 1001-2002 to 1001-2002 for Neha | UNDERSPECIFIED: to_account
+ecommerce | order the blue nike running shoes size 9, ship to 12 MG Road Bangalore 560001, pay w card ending 4242 | Nike blue running shoes size 9, 12 MG Road Bangalore 560001, 4242
+ecommerce | buy 2 packs of dettol handwash deliver to flat 4B Rose Apts Pune 411001 use card 1881 | Dettol handwash 2 packs, Flat 4B Rose Apts Pune 411001, 1881
+ecommerce | get me samsung galaxy buds, address: 45 Anna Nagar Chennai 600040, card ending 0007 | Samsung Galaxy Buds, 45 Anna Nagar Chennai 600040, 0007
+ecommerce | pls order iphone 15 case clear, send to 7 Park St Kolkata 700016, visa 3141 | iPhone 15 clear case, 7 Park St Kolkata 700016, 3141
+ecommerce | need a purple yoga mat -> 22 Lake View Hyderabad 500081 - pay with card 2718 | Purple yoga mat, 22 Lake View Hyderabad 500081, 2718
+ecommerce | ordr 1 kg basmati rice, home: 9 Gandhi Nagar Jaipur 302001, card no ending 1618 | Basmati rice 1 kg, 9 Gandhi Nagar Jaipur 302001, 1618
+ecommerce | purchase Logitech M331 mouse ship to 88 Civil Lines Delhi 110054 card 5772 | Logitech M331 mouse, 88 Civil Lines Delhi 110054, 5772
+ecommerce | buy a steel water bottle 1L, deliver 3 Beach Rd Goa 403001, using my card 6626 | Steel water bottle 1L, 3 Beach Rd Goa 403001, 6626
+ecommerce | order a kindle paperwhite to 15 Marine Dr Mumbai 400020 | UNDERSPECIFIED: card
+ecommerce | buy running shoes, pay by card ending 3333 | UNDERSPECIFIED: address
+ecommerce | order headphones, deliver to my office or home idk, card 1234 | UNDERSPECIFIED: address
+ecommerce | buy that thing i was looking at yesterday, ship to 5 MG Road Pune 411001 card 2020 | UNDERSPECIFIED: product
+healthcare | book appt w Dr. Mehta for knee pain, policy HX-55012 | Dr. Mehta, knee pain, HX-55012
+healthcare | need to see dr priya nair re: skin allergy. insurance no. PL-90210 | Dr. Priya Nair, skin allergy, PL-90210
+healthcare | appointment with Dr Rao for annual checkup, my policy is MED-77310 | Dr. Rao, annual checkup, MED-77310
+healthcare | pls schedule me dr. singh the cardiologist for chest pain, policy # CG-12045 | Dr. Singh, chest pain, CG-12045
+healthcare | see dr khan abt back pain ins AB-30491 | Dr. Khan, back pain, AB-30491
+healthcare | book dr. iyer fr my child's vaccination, policy ID NH-66120 | Dr. Iyer, child vaccination, NH-66120
+healthcare | consult Dr. Fernandes - persistent cough - policy SH-18827 | Dr. Fernandes, persistent cough, SH-18827
+healthcare | i hv a toothache, get me Dr. Bose, my health policy is DL-40253 | Dr. Bose, toothache, DL-40253
+healthcare | book me with Dr. Gupta for migraine | UNDERSPECIFIED: policy
+healthcare | need a doctor appointment for fever, policy MD-11234 | UNDERSPECIFIED: doctor
+healthcare | appointment with Dr. Shah or Dr. Patel, whichever, for eye checkup, policy VS-70123 | UNDERSPECIFIED: doctor
+healthcare | book dr. Rao for checkup, policy HX-1234 oh wait its HX-4321 no maybe HX-1234 | UNDERSPECIFIED: policy
+email | email boss@acme.com about Q3 report | boss@acme.com, Q3 report
+email | send mail to priya.s@gmail.com subject: leave request | priya.s@gmail.com, leave request
+email | write to hr@company.in re salary slip march | hr@company.in, salary slip march
+email | mail my prof sharma@iitm.ac.in with subject "assignment 2 extension" | sharma@iitm.ac.in, assignment 2 extension
+email | pls email dad ravi.kumar@outlook.com, subject Happy Birthday | ravi.kumar@outlook.com, Happy Birthday
+email | shoot a msg to team-lead@startup.io about sprint demo | team-lead@startup.io, sprint demo
+email | email support@bankxyz.com, subject card blocked | support@bankxyz.com, card blocked
+email | mail anita@work.org the meeting notes - subject meeting notes | anita@work.org, meeting notes
+email | email john@abc.com | UNDERSPECIFIED: subject
+email | send an email about invoice 221 pending | UNDERSPECIFIED: recipient
+email | email ravi@x.com and also sara@x.com about the trip | UNDERSPECIFIED: recipient
+email | mail kiran@mail.com subject lunch... actually subject should be dinner, or lunch? | UNDERSPECIFIED: subject

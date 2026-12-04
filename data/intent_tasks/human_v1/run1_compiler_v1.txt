@@ -1,0 +1,427 @@
+{
+  "ALL": {
+    "n": 120,
+    "complete_n": 80,
+    "must_ask_n": 40,
+    "complete_exact_strict_pct": 15.0,
+    "complete_exact_lenient_pct": 15.0,
+    "complete_asked_pct": 83.8,
+    "complete_wrong": 1,
+    "must_ask_correct_pct": 97.5,
+    "must_ask_right_field_pct": 77.5,
+    "confidently_wrong_total": 2,
+    "confidently_wrong_on_must_ask": 1
+  },
+  "flight": {
+    "n": 24,
+    "complete_n": 16,
+    "must_ask_n": 8,
+    "complete_exact_strict_pct": 43.8,
+    "complete_exact_lenient_pct": 43.8,
+    "complete_asked_pct": 50.0,
+    "complete_wrong": 1,
+    "must_ask_correct_pct": 87.5,
+    "must_ask_right_field_pct": 62.5,
+    "confidently_wrong_total": 2,
+    "confidently_wrong_on_must_ask": 1
+  },
+  "banking": {
+    "n": 24,
+    "complete_n": 16,
+    "must_ask_n": 8,
+    "complete_exact_strict_pct": 0.0,
+    "complete_exact_lenient_pct": 0.0,
+    "complete_asked_pct": 100.0,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 87.5,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "ecommerce": {
+    "n": 24,
+    "complete_n": 16,
+    "must_ask_n": 8,
+    "complete_exact_strict_pct": 0.0,
+    "complete_exact_lenient_pct": 0.0,
+    "complete_asked_pct": 100.0,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 75.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "healthcare": {
+    "n": 24,
+    "complete_n": 16,
+    "must_ask_n": 8,
+    "complete_exact_strict_pct": 12.5,
+    "complete_exact_lenient_pct": 12.5,
+    "complete_asked_pct": 87.5,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 87.5,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "email": {
+    "n": 24,
+    "complete_n": 16,
+    "must_ask_n": 8,
+    "complete_exact_strict_pct": 18.8,
+    "complete_exact_lenient_pct": 18.8,
+    "complete_asked_pct": 81.2,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 75.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  }
+}
+
+--- every task that was not exact_strict / correct_ask ---
+
+[asked] bhanu_tasks.txt:1 flight
+  text: hey book me a biz class ticket blr to del for me n my wife
+  gold: {'origin': 'Bangalore', 'destination': 'Delhi', 'cabin_class': 'Business', 'passenger_count': '2'}
+  got : needs_clarification {} missing=['cabin_class'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:4 flight
+  text: book 4 first class seats from Delhi to Chennai
+  gold: {'origin': 'Delhi', 'destination': 'Chennai', 'cabin_class': 'First', 'passenger_count': '4'}
+  got : needs_clarification {} missing=['passenger_count'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:7 flight
+  text: can u find eco flight mumbai to jaipur for my parents and me
+  gold: {'origin': 'Mumbai', 'destination': 'Jaipur', 'cabin_class': 'Economy', 'passenger_count': '3'}
+  got : needs_clarification {} missing=['cabin_class', 'passenger_count'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:8 flight
+  text: single ticket ahmedabad to chennai in premium economy thx
+  gold: {'origin': 'Ahmedabad', 'destination': 'Chennai', 'cabin_class': 'Premium Economy', 'passenger_count': '1'}
+  got : needs_clarification {} missing=['passenger_count'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:14 banking
+  text: transfer 1500 from acct 1001-2002 to 3003-4004 for Electric Utility Corp
+  gold: {'amount': '1500', 'account_number': '1001-2002', 'to_account': '3003-4004', 'payee': 'Electric Utility Corp'}
+  got : needs_clarification {} missing=['amount', 'account_number', 'payee'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:15 banking
+  text: pay metro water 75 from savings 2002-3003 to 7766-5544
+  gold: {'amount': '75', 'account_number': '2002-3003', 'to_account': '7766-5544', 'payee': 'Metro Water District'}
+  got : needs_clarification {} missing=['amount', 'account_number', 'payee'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:16 banking
+  text: tranfer rs 250 frm 1001-2002 to 5005-6006 payee Suresh
+  gold: {'amount': '250', 'account_number': '1001-2002', 'to_account': '5005-6006', 'payee': 'Suresh'}
+  got : needs_clarification {} missing=['account_number'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:17 banking
+  text: 1200 to Acme Services LLC, from 1001-2002, their acct is 1234-5678
+  gold: {'amount': '1200', 'account_number': '1001-2002', 'to_account': '1234-5678', 'payee': 'Acme Services LLC'}
+  got : needs_clarification {} missing=['amount', 'to_account'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:18 banking
+  text: pls move 3000 from savings 2002-3003 into 1001-2002 payee self
+  gold: {'amount': '3000', 'account_number': '2002-3003', 'to_account': '1001-2002', 'payee': 'Self'}
+  got : needs_clarification {} missing=['amount', 'account_number', 'payee'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:19 banking
+  text: send 90 dollars to Priya 4004-5005 from my checking 1001-2002
+  gold: {'amount': '90', 'account_number': '1001-2002', 'to_account': '4004-5005', 'payee': 'Priya'}
+  got : needs_clarification {} missing=['account_number', 'to_account'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:20 banking
+  text: pay the landlord 8000 from 1001-2002 acct 9090-1212 payee Mr Khan
+  gold: {'amount': '8000', 'account_number': '1001-2002', 'to_account': '9090-1212', 'payee': 'Mr Khan'}
+  got : needs_clarification {} missing=['amount', 'to_account'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:24 banking
+  text: move 300 from 1001-2002 to 6006-7007 payee Anita
+  gold: {'amount': '300', 'account_number': '1001-2002', 'to_account': '6006-7007', 'payee': 'Anita'}
+  got : needs_clarification {} missing=['amount'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:25 ecommerce
+  text: buy the mechanical keyboard ship to 18 Maple Lane Portland OR 97201 pay w card ending 4421
+  gold: {'search_input': 'Ergonomic Mechanical Keyboard', 'address': '18 Maple Lane Portland OR 97201', 'card_number': 'card ending 4421'}
+  got : needs_clarification {} missing=['card_number'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:26 ecommerce
+  text: order 2 usb c hubs to 742 Evergreen Terrace Springfield OR 97477 using visa 4421
+  gold: {'search_input': 'USB-C Fast Charging Hub', 'address': '742 Evergreen Terrace Springfield OR 97477', 'card_number': 'visa ending 4421'}
+  got : needs_clarification {} missing=['search_input', 'address', 'card_number'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:27 ecommerce
+  text: headphones pls, deliver 55 Lake Rd Salem OR 97301, card 1189
+  gold: {'search_input': 'Wireless Noise-Cancelling Headphones', 'address': '55 Lake Rd Salem OR 97301', 'card_number': 'card ending 1189'}
+  got : needs_clarification {} missing=['search_input', 'card_number'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:28 ecommerce
+  text: get me the curved monitor, address 9 Pine St Eugene OR 97401, pay by card ending 7733
+  gold: {'search_input': 'Ultra-Wide 34-inch Curved Monitor', 'address': '9 Pine St Eugene OR 97401', 'card_number': 'card ending 7733'}
+  got : needs_clarification {} missing=['address', 'card_number'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:29 ecommerce
+  text: wanna buy keybord n send to 18 Maple Lane Portland OR 97201 card 4421
+  gold: {'search_input': 'Ergonomic Mechanical Keyboard', 'address': '18 Maple Lane Portland OR 97201', 'card_number': 'card ending 4421'}
+  got : needs_clarification {} missing=['card_number'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:30 ecommerce
+  text: 3 hubs (usb-c) to my saved addr 742 Evergreen Terrace Springfield OR 97477 w/ card 9005
+  gold: {'search_input': 'USB-C Fast Charging Hub', 'address': '742 Evergreen Terrace Springfield OR 97477', 'card_number': 'card ending 9005'}
+  got : needs_clarification {} missing=['search_input', 'address', 'card_number'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:31 ecommerce
+  text: buy ultra wide monitor, ship 21 Oak Ave Bend OR 97701, use my card ending 3310
+  gold: {'search_input': 'Ultra-Wide 34-inch Curved Monitor', 'address': '21 Oak Ave Bend OR 97701', 'card_number': 'card ending 3310'}
+  got : needs_clarification {} missing=['card_number'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:32 ecommerce
+  text: noise cancelling headphones to 30 Elm Court Medford OR 97501 charge card 6642
+  gold: {'search_input': 'Wireless Noise-Cancelling Headphones', 'address': '30 Elm Court Medford OR 97501', 'card_number': 'card ending 6642'}
+  got : needs_clarification {} missing=['search_input', 'address', 'card_number'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:37 healthcare
+  text: book derm appt w dr emily chen for a skin check my policy BCS-778899112
+  gold: {'doctor': 'Dr. Emily Chen', 'reason': 'skin check', 'policy_no': 'BCS-778899112'}
+  got : needs_clarification {} missing=['doctor'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:39 healthcare
+  text: appointment dr marcus bell, annual checkup, ins BCS-778899112
+  gold: {'doctor': 'Dr. Marcus Bell', 'reason': 'annual checkup', 'policy_no': 'BCS-778899112'}
+  got : needs_clarification {} missing=['doctor', 'reason', 'policy_no'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:40 healthcare
+  text: pls book me with Emily Chen reason rash on arm policy no. GRP-4401-77
+  gold: {'doctor': 'Dr. Emily Chen', 'reason': 'rash on arm', 'policy_no': 'GRP-4401-77'}
+  got : needs_clarification {} missing=['doctor', 'reason'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:41 healthcare
+  text: see dr lin for lipid follow up, policy BCS-778899112
+  gold: {'doctor': 'Dr. Sarah Lin', 'reason': 'lipid follow up', 'policy_no': 'BCS-778899112'}
+  got : needs_clarification {} missing=['doctor'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:42 healthcare
+  text: book marcus bell for blood pressure review, my policy is XZ-554433
+  gold: {'doctor': 'Dr. Marcus Bell', 'reason': 'blood pressure review', 'policy_no': 'XZ-554433'}
+  got : needs_clarification {} missing=['doctor', 'policy_no'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:43 healthcare
+  text: Dr. Chen, acne treatment consult, policy BCS-778899112 thx
+  gold: {'doctor': 'Dr. Emily Chen', 'reason': 'acne treatment consult', 'policy_no': 'BCS-778899112'}
+  got : needs_clarification {} missing=['reason'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:44 healthcare
+  text: cardiologist Sarah Lin for palpitations, insurance BCS-778899112
+  gold: {'doctor': 'Dr. Sarah Lin', 'reason': 'palpitations', 'policy_no': 'BCS-778899112'}
+  got : needs_clarification {} missing=['doctor', 'policy_no'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:49 email
+  text: send mail to colleague@company.com subject tomorrow's meeting
+  gold: {'to_email': 'colleague@company.com', 'subject': "tomorrow's meeting"}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:50 email
+  text: email alice@travel-co.com re Q3 budget review
+  gold: {'to_email': 'alice@travel-co.com', 'subject': 'Q3 budget review'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:51 email
+  text: pls forward the newsletter to bob@partner.org subject Weekly Tech Highlights
+  gold: {'to_email': 'bob@partner.org', 'subject': 'Weekly Tech Highlights'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:52 email
+  text: mail priya.s@company.com about leave request for friday
+  gold: {'to_email': 'priya.s@company.com', 'subject': 'leave request for friday'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:54 email
+  text: quick note to ravi@company.com - lunch tmrw?
+  gold: {'to_email': 'ravi@company.com', 'subject': 'lunch tmrw'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:55 email
+  text: send colleague@company.com a message titled project update
+  gold: {'to_email': 'colleague@company.com', 'subject': 'project update'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] bhanu_tasks.txt:56 email
+  text: drop a line to hr@company.com, subject Payslip query
+  gold: {'to_email': 'hr@company.com', 'subject': 'Payslip query'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:1 flight
+  text: hey book me a biz class ticket chennai to mumbai for me n my brother
+  gold: {'origin': 'Chennai', 'destination': 'Mumbai', 'cabin_class': 'Business', 'passenger_count': '2'}
+  got : needs_clarification {} missing=['cabin_class'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:2 flight
+  text: Need 1 economy seat hyd -> pune pls
+  gold: {'origin': 'Hyderabad', 'destination': 'Pune', 'cabin_class': 'Economy', 'passenger_count': '1'}
+  got : needs_clarification {} missing=['passenger_count'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:3 flight
+  text: book flght to kolkata from delhi, first class, 3 of us
+  gold: {'origin': 'Delhi', 'destination': 'Kolkata', 'cabin_class': 'First', 'passenger_count': '3'}
+  got : needs_clarification {} missing=[] ambiguous=['destination', 'origin']
+
+[asked] heldout_tasks_srija.txt:7 flight
+  text: fly Ahmedabad to Delhi eco x5
+  gold: {'origin': 'Ahmedabad', 'destination': 'Delhi', 'cabin_class': 'Economy', 'passenger_count': '5'}
+  got : needs_clarification {} missing=['cabin_class', 'passenger_count'] ambiguous=[]
+
+[wrong] heldout_tasks_srija.txt:8 flight
+  text: i want to go to lucknow from bengaluru, economy, me and my 2 kids
+  gold: {'origin': 'Bengaluru', 'destination': 'Lucknow', 'cabin_class': 'Economy', 'passenger_count': '3'}
+  got : ok {'origin': 'Bengaluru', 'destination': 'Lucknow', 'cabin_class': 'Economy', 'passenger_count': 2} missing=[] ambiguous=[]
+
+[confidently_wrong] heldout_tasks_srija.txt:12 flight
+  text: book 2 tickets economy chennai to delhi, or maybe 3, not sure yet
+  gold: MUST ASK ['passenger_count']
+  got : ok {'origin': 'Chennai', 'destination': 'Delhi', 'cabin_class': 'Economy', 'passenger_count': 2} missing=[] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:13 banking
+  text: transfer rs 2500 from acc 1001-2002 to 3003-4004 for Ravi Kumar
+  gold: {'amount': '2500', 'account_number': '1001-2002', 'to_account': '3003-4004', 'payee': 'Ravi Kumar'}
+  got : needs_clarification {} missing=['account_number', 'payee'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:14 banking
+  text: pay 750 to Meena from my 5005-6006 acct, her acc is 7007-8008
+  gold: {'amount': '750', 'account_number': '5005-6006', 'to_account': '7007-8008', 'payee': 'Meena'}
+  got : needs_clarification {} missing=['amount', 'to_account'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:15 banking
+  text: send ten thousand to Suresh (acct 2222-3333) from 1111-9999
+  gold: {'amount': '10000', 'account_number': '1111-9999', 'to_account': '2222-3333', 'payee': 'Suresh'}
+  got : needs_clarification {} missing=['amount', 'to_account'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:16 banking
+  text: xfer 1200 frm 4040-5050 to landlord Mr. Rao 6060-7070
+  gold: {'amount': '1200', 'account_number': '4040-5050', 'to_account': '6060-7070', 'payee': 'Mr. Rao'}
+  got : needs_clarification {} missing=['amount', 'account_number', 'to_account', 'payee'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:17 banking
+  text: Please transfer 300 to Anita Sharma, account 8080-9090. Use account 1212-3434
+  gold: {'amount': '300', 'account_number': '1212-3434', 'to_account': '8080-9090', 'payee': 'Anita Sharma'}
+  got : needs_clarification {} missing=['amount', 'account_number', 'to_account'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:18 banking
+  text: move 15000 from 9999-0000 to 1357-2468 payee Kiran Traders
+  gold: {'amount': '15000', 'account_number': '9999-0000', 'to_account': '1357-2468', 'payee': 'Kiran Traders'}
+  got : needs_clarification {} missing=['amount'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:19 banking
+  text: pay electricity bill 1850 to TNEB acct 5566-7788 from 3344-5566
+  gold: {'amount': '1850', 'account_number': '3344-5566', 'to_account': '5566-7788', 'payee': 'TNEB'}
+  got : needs_clarification {} missing=['amount', 'to_account', 'payee'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:20 banking
+  text: sendd 99 to dev from 2020-3030, his account 4141-5151
+  gold: {'amount': '99', 'account_number': '2020-3030', 'to_account': '4141-5151', 'payee': 'Dev'}
+  got : needs_clarification {} missing=['amount', 'to_account', 'payee'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:25 ecommerce
+  text: order the blue nike running shoes size 9, ship to 12 MG Road Bangalore 560001, pay w card ending 4242
+  gold: {'search_input': 'Nike blue running shoes size 9', 'address': '12 MG Road Bangalore 560001', 'card_number': '4242'}
+  got : needs_clarification {} missing=['card_number'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:26 ecommerce
+  text: buy 2 packs of dettol handwash deliver to flat 4B Rose Apts Pune 411001 use card 1881
+  gold: {'search_input': 'Dettol handwash 2 packs', 'address': 'Flat 4B Rose Apts Pune 411001', 'card_number': '1881'}
+  got : needs_clarification {} missing=['search_input', 'address', 'card_number'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:27 ecommerce
+  text: get me samsung galaxy buds, address: 45 Anna Nagar Chennai 600040, card ending 0007
+  gold: {'search_input': 'Samsung Galaxy Buds', 'address': '45 Anna Nagar Chennai 600040', 'card_number': '0007'}
+  got : needs_clarification {} missing=['card_number'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:28 ecommerce
+  text: pls order iphone 15 case clear, send to 7 Park St Kolkata 700016, visa 3141
+  gold: {'search_input': 'iPhone 15 clear case', 'address': '7 Park St Kolkata 700016', 'card_number': '3141'}
+  got : needs_clarification {} missing=['card_number'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:29 ecommerce
+  text: need a purple yoga mat -> 22 Lake View Hyderabad 500081 - pay with card 2718
+  gold: {'search_input': 'Purple yoga mat', 'address': '22 Lake View Hyderabad 500081', 'card_number': '2718'}
+  got : needs_clarification {} missing=['search_input', 'address', 'card_number'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:30 ecommerce
+  text: ordr 1 kg basmati rice, home: 9 Gandhi Nagar Jaipur 302001, card no ending 1618
+  gold: {'search_input': 'Basmati rice 1 kg', 'address': '9 Gandhi Nagar Jaipur 302001', 'card_number': '1618'}
+  got : needs_clarification {} missing=['search_input', 'address', 'card_number'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:31 ecommerce
+  text: purchase Logitech M331 mouse ship to 88 Civil Lines Delhi 110054 card 5772
+  gold: {'search_input': 'Logitech M331 mouse', 'address': '88 Civil Lines Delhi 110054', 'card_number': '5772'}
+  got : needs_clarification {} missing=['card_number'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:32 ecommerce
+  text: buy a steel water bottle 1L, deliver 3 Beach Rd Goa 403001, using my card 6626
+  gold: {'search_input': 'Steel water bottle 1L', 'address': '3 Beach Rd Goa 403001', 'card_number': '6626'}
+  got : needs_clarification {} missing=['card_number'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:38 healthcare
+  text: need to see dr priya nair re: skin allergy. insurance no. PL-90210
+  gold: {'doctor': 'Dr. Priya Nair', 'reason': 'skin allergy', 'policy_no': 'PL-90210'}
+  got : needs_clarification {} missing=['doctor', 'reason', 'policy_no'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:39 healthcare
+  text: appointment with Dr Rao for annual checkup, my policy is MED-77310
+  gold: {'doctor': 'Dr. Rao', 'reason': 'annual checkup', 'policy_no': 'MED-77310'}
+  got : needs_clarification {} missing=['policy_no'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:40 healthcare
+  text: pls schedule me dr. singh the cardiologist for chest pain, policy # CG-12045
+  gold: {'doctor': 'Dr. Singh', 'reason': 'chest pain', 'policy_no': 'CG-12045'}
+  got : needs_clarification {} missing=['doctor'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:41 healthcare
+  text: see dr khan abt back pain ins AB-30491
+  gold: {'doctor': 'Dr. Khan', 'reason': 'back pain', 'policy_no': 'AB-30491'}
+  got : needs_clarification {} missing=['doctor', 'reason', 'policy_no'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:42 healthcare
+  text: book dr. iyer fr my child's vaccination, policy ID NH-66120
+  gold: {'doctor': 'Dr. Iyer', 'reason': 'child vaccination', 'policy_no': 'NH-66120'}
+  got : needs_clarification {} missing=['doctor', 'reason'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:43 healthcare
+  text: consult Dr. Fernandes - persistent cough - policy SH-18827
+  gold: {'doctor': 'Dr. Fernandes', 'reason': 'persistent cough', 'policy_no': 'SH-18827'}
+  got : needs_clarification {} missing=['reason'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:44 healthcare
+  text: i hv a toothache, get me Dr. Bose, my health policy is DL-40253
+  gold: {'doctor': 'Dr. Bose', 'reason': 'toothache', 'policy_no': 'DL-40253'}
+  got : needs_clarification {} missing=['reason', 'policy_no'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:49 email
+  text: email boss@acme.com about Q3 report
+  gold: {'to_email': 'boss@acme.com', 'subject': 'Q3 report'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:51 email
+  text: write to hr@company.in re salary slip march
+  gold: {'to_email': 'hr@company.in', 'subject': 'salary slip march'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:53 email
+  text: pls email dad ravi.kumar@outlook.com, subject Happy Birthday
+  gold: {'to_email': 'ravi.kumar@outlook.com', 'subject': 'Happy Birthday'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:54 email
+  text: shoot a msg to team-lead@startup.io about sprint demo
+  gold: {'to_email': 'team-lead@startup.io', 'subject': 'sprint demo'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:55 email
+  text: email support@bankxyz.com, subject card blocked
+  gold: {'to_email': 'support@bankxyz.com', 'subject': 'card blocked'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]
+
+[asked] heldout_tasks_srija.txt:56 email
+  text: mail anita@work.org the meeting notes - subject meeting notes
+  gold: {'to_email': 'anita@work.org', 'subject': 'meeting notes'}
+  got : needs_clarification {} missing=['subject'] ambiguous=[]

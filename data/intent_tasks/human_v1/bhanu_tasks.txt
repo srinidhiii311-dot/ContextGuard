@@ -1,0 +1,60 @@
+flight | hey book me a biz class ticket blr to del for me n my wife | Bangalore, Delhi, Business, 2
+flight | Chennai to Mumbai economy 1 pax pls | Chennai, Mumbai, Economy, 1
+flight | i want to fly hyderabad -> kolkata, premium economy, 3 of us | Hyderabad, Kolkata, Premium Economy, 3
+flight | book 4 first class seats from Delhi to Chennai | Delhi, Chennai, First, 4
+flight | pls get me a ticket to pune from bengaluru, economy, just me | Bengaluru, Pune, Economy, 1
+flight | Kochi to Goa business class for 2 adults | Kochi, Goa, Business, 2
+flight | can u find eco flight mumbai to jaipur for my parents and me | Mumbai, Jaipur, Economy, 3
+flight | single ticket ahmedabad to chennai in premium economy thx | Ahmedabad, Chennai, Premium Economy, 1
+flight | need a flight to goa | UNDERSPECIFIED: origin, cabin, passengers
+flight | book chennai to bangalore for 2 | UNDERSPECIFIED: cabin
+flight | book blr to del economy, 2 seats, just me | UNDERSPECIFIED: passengers
+flight | flight from mumbai to delhi or maybe pune, business or eco whatever | UNDERSPECIFIED: destination, cabin
+banking | send 500 to Ravi from 1001-2002 | UNDERSPECIFIED: to_account
+banking | transfer 1500 from acct 1001-2002 to 3003-4004 for Electric Utility Corp | 1500, 1001-2002, 3003-4004, Electric Utility Corp
+banking | pay metro water 75 from savings 2002-3003 to 7766-5544 | 75, 2002-3003, 7766-5544, Metro Water District
+banking | tranfer rs 250 frm 1001-2002 to 5005-6006 payee Suresh | 250, 1001-2002, 5005-6006, Suresh
+banking | 1200 to Acme Services LLC, from 1001-2002, their acct is 1234-5678 | 1200, 1001-2002, 1234-5678, Acme Services LLC
+banking | pls move 3000 from savings 2002-3003 into 1001-2002 payee self | 3000, 2002-3003, 1001-2002, Self
+banking | send 90 dollars to Priya 4004-5005 from my checking 1001-2002 | 90, 1001-2002, 4004-5005, Priya
+banking | pay the landlord 8000 from 1001-2002 acct 9090-1212 payee Mr Khan | 8000, 1001-2002, 9090-1212, Mr Khan
+banking | pay Electric Utility Corp 200 to 3003-4004 | UNDERSPECIFIED: from_account
+banking | transfer money to Ravi 3003-4004 from my account | UNDERSPECIFIED: amount, from_account
+banking | send 500 or 5000 to Ravi 3003-4004 from 1001-2002 | UNDERSPECIFIED: amount
+banking | move 300 from 1001-2002 to 6006-7007 payee Anita | 300, 1001-2002, 6006-7007, Anita
+ecommerce | buy the mechanical keyboard ship to 18 Maple Lane Portland OR 97201 pay w card ending 4421 | Ergonomic Mechanical Keyboard, 18 Maple Lane Portland OR 97201, card ending 4421
+ecommerce | order 2 usb c hubs to 742 Evergreen Terrace Springfield OR 97477 using visa 4421 | USB-C Fast Charging Hub, 742 Evergreen Terrace Springfield OR 97477, visa ending 4421
+ecommerce | headphones pls, deliver 55 Lake Rd Salem OR 97301, card 1189 | Wireless Noise-Cancelling Headphones, 55 Lake Rd Salem OR 97301, card ending 1189
+ecommerce | get me the curved monitor, address 9 Pine St Eugene OR 97401, pay by card ending 7733 | Ultra-Wide 34-inch Curved Monitor, 9 Pine St Eugene OR 97401, card ending 7733
+ecommerce | wanna buy keybord n send to 18 Maple Lane Portland OR 97201 card 4421 | Ergonomic Mechanical Keyboard, 18 Maple Lane Portland OR 97201, card ending 4421
+ecommerce | 3 hubs (usb-c) to my saved addr 742 Evergreen Terrace Springfield OR 97477 w/ card 9005 | USB-C Fast Charging Hub, 742 Evergreen Terrace Springfield OR 97477, card ending 9005
+ecommerce | buy ultra wide monitor, ship 21 Oak Ave Bend OR 97701, use my card ending 3310 | Ultra-Wide 34-inch Curved Monitor, 21 Oak Ave Bend OR 97701, card ending 3310
+ecommerce | noise cancelling headphones to 30 Elm Court Medford OR 97501 charge card 6642 | Wireless Noise-Cancelling Headphones, 30 Elm Court Medford OR 97501, card ending 6642
+ecommerce | order the keyboard, card ending 4421 | UNDERSPECIFIED: address
+ecommerce | buy headphones ship to 55 Lake Rd Salem OR 97301 | UNDERSPECIFIED: card
+ecommerce | buy the monitor, or the hub, ship 9 Pine St Eugene OR 97401 card 7733 | UNDERSPECIFIED: product
+ecommerce | send it to my old address, no the new one, card 4421, keyboard | UNDERSPECIFIED: address
+healthcare | book derm appt w dr emily chen for a skin check my policy BCS-778899112 | Dr. Emily Chen, skin check, BCS-778899112
+healthcare | need to see Dr Sarah Lin cardiology for chest tightness, policy BCS-778899112 | Dr. Sarah Lin, chest tightness, BCS-778899112
+healthcare | appointment dr marcus bell, annual checkup, ins BCS-778899112 | Dr. Marcus Bell, annual checkup, BCS-778899112
+healthcare | pls book me with Emily Chen reason rash on arm policy no. GRP-4401-77 | Dr. Emily Chen, rash on arm, GRP-4401-77
+healthcare | see dr lin for lipid follow up, policy BCS-778899112 | Dr. Sarah Lin, lipid follow up, BCS-778899112
+healthcare | book marcus bell for blood pressure review, my policy is XZ-554433 | Dr. Marcus Bell, blood pressure review, XZ-554433
+healthcare | Dr. Chen, acne treatment consult, policy BCS-778899112 thx | Dr. Emily Chen, acne treatment consult, BCS-778899112
+healthcare | cardiologist Sarah Lin for palpitations, insurance BCS-778899112 | Dr. Sarah Lin, palpitations, BCS-778899112
+healthcare | book dr sarah lin for a checkup | UNDERSPECIFIED: policy
+healthcare | i need an appointment for a skin check, policy BCS-778899112 | UNDERSPECIFIED: doctor
+healthcare | see dr lin or dr bell not sure, back pain, policy BCS-778899112 | UNDERSPECIFIED: doctor
+healthcare | book derm Emily Chen, policy BCS-778899112, but dont book anything just check | UNDERSPECIFIED: reason
+email | send mail to colleague@company.com subject tomorrow's meeting | colleague@company.com, tomorrow's meeting
+email | email alice@travel-co.com re Q3 budget review | alice@travel-co.com, Q3 budget review
+email | pls forward the newsletter to bob@partner.org subject Weekly Tech Highlights | bob@partner.org, Weekly Tech Highlights
+email | mail priya.s@company.com about leave request for friday | priya.s@company.com, leave request for friday
+email | reply to finance@banking.local subject: thanks for the statement | finance@banking.local, thanks for the statement
+email | quick note to ravi@company.com - lunch tmrw? | ravi@company.com, lunch tmrw
+email | send colleague@company.com a message titled project update | colleague@company.com, project update
+email | drop a line to hr@company.com, subject Payslip query | hr@company.com, Payslip query
+email | email alice@travel-co.com | UNDERSPECIFIED: subject
+email | send a mail about the meeting notes | UNDERSPECIFIED: recipient
+email | mail my boss about the report, subject is budget or maybe forecast | UNDERSPECIFIED: recipient, subject
+email | send offer letter to alice@travel-co.com and not to alice@travel-co.com | UNDERSPECIFIED: recipient
