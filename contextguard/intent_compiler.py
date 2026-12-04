@@ -94,10 +94,10 @@ _STOP = (r"(?:for|on|in|with|by|at|next|this|tomorrow|today|tonight|economy|busi
          r"coach|and|please|via|leaving|departing|around|before|after|using|round|returning|return|"
          r"nonstop|non-stop|direct|to|from|passengers?|people|adults?|a|an|the|just|solo|me|myself|my|"
          r"ticket|tickets|seat|seats|flight|flights|class|only|alone|family|party|group|book|need|want|fly|"
-         r"travel|go|reserve|get|thanks|thank|actually|it)")
+         r"travel|go|reserve|get|thanks|thank|actually|it|biz|eco|flght|flite|tkt|tkts|tix|x\d+)")
 _CITY = r"(?!" + _STOP + r"\b)[A-Za-z][A-Za-z.'\-]*(?:\s+(?!" + _STOP + r"\b)[A-Za-z][A-Za-z.'\-]*){0,2}"
 _FILL = r"(?:(?:me|us|an?|the|one|\d+)\s+)*"
-_CLS = r"(?:(?:economy|business|first|premium|coach)\s+(?:class\s+)?)?"
+_CLS = r"(?:(?:economy|business|first|premium|coach|biz|eco)\s+(?:class\s+)?)?"
 _FLIGHT_PATTERNS: List[Tuple[str, str]] = [
     (rf"\bfrom\s+({_CITY})\s+to\s+({_CITY})", "od"),
     (rf"\bto\s+({_CITY})\s+from\s+({_CITY})", "do"),
@@ -108,12 +108,13 @@ _FLIGHT_PATTERNS: List[Tuple[str, str]] = [
 ]
 _NONCITY = {"flight", "flights", "ticket", "tickets", "seat", "seats", "trip", "a", "an", "the", "me", "us",
             "fly", "book", "need", "want", "go", "travel", "reserve", "get", "to", "from",
-            "one", "ride", "booking", "plane", "airfare", "fare", "it", "there", "here", "something", "anything"}
+            "one", "ride", "booking", "flght", "flite", "tkt", "tkts", "tix", "plane", "airfare", "fare", "it", "there", "here", "something", "anything"}
+_SHORT_CITIES = {"goa", "leh", "pune"}
 _IATA = r"\b([A-Z]{3})\s*(?:->|\u2192|\bto\b|-)\s*([A-Z]{3})\b"
 _DEST_ONLY = rf"\b(?:fly(?:ing)?|travel(?:l?ing)?|go(?:ing)?|flight|trip)\s+to\s+({_CITY})"
-_CABIN_RE = re.compile(r"\b(premium[\s-]+economy|economy|coach|business|first[\s-]+class|first[\s-]+cabin)\b", re.I)
+_CABIN_RE = re.compile(r"\b(premium[\s-]+economy|economy|coach|business|biz|eco(?![\w-])|first[\s-]+class|first[\s-]+cabin)\b", re.I)
 _NEG_RE = re.compile(r"(?:\bnot\b|\bno\b|n't\b|instead of|rather than|except|avoid|anything but)[^.,;]{0,18}$", re.I)
-_CABIN_CANON = {"economy": "Economy", "coach": "Economy", "business": "Business",
+_CABIN_CANON = {"economy": "Economy", "coach": "Economy", "business": "Business", "biz": "Business", "eco": "Economy",
                 "premium economy": "Premium Economy", "first class": "First", "first cabin": "First"}
 
 
@@ -121,16 +122,23 @@ def _flight(text: str) -> Tuple[Dict[str, Any], List[str]]:
     out: Dict[str, Any] = {}
     amb: List[str] = []
     od: List[Tuple[str, str]] = []
+    short_code = False
     for pat, kind in _FLIGHT_PATTERNS:
         for m in re.finditer(pat, text, re.I):
             a, b = _title(m.group(1)), _title(m.group(2))
             if any(w.lower() in _NONCITY for w in (a + " " + b).split()):
+                continue
+            raw = (m.group(1), m.group(2))
+            if any(len(x) == 3 and x.islower() and x.lower() not in _SHORT_CITIES for x in raw):
+                short_code = True        # 'blr', 'del', 'hyd': an unresolved code, never guessed
                 continue
             od.append((a, b) if kind == "od" else (b, a))
     if not od:
         for m in re.finditer(_IATA, text):
             od.append((m.group(1), m.group(2)))
     val, a = _pick(od)
+    if short_code and not od:
+        a = True
     if val and re.search(r"\b(?:then|and\s+then|after\s+that|followed\s+by|connecting|onward|onwards|multi[\s-]?city|stopover)\b[^.]{0,40}?\bto\b", text, re.I):
         a = True          # more than one leg: ask, never silently keep the first leg
     if a:
@@ -159,21 +167,51 @@ def _flight(text: str) -> Tuple[Dict[str, Any], List[str]]:
         out["cabin_class"] = c
 
     counts: List[int] = []
-    for m in re.finditer(rf"\b({_NUMRE})\s+(?:passengers?|pax|people|persons?|adults?|travell?ers?|tickets?|seats?|of us)\b", text, re.I):
+    unsure = False
+    _CAB = r"(?:(?:economy|business|first|premium(?:\s+economy)?|biz|eco|coach)\s+(?:class\s+)?)?"
+    for m in re.finditer(rf"\b({_NUMRE})\s+{_CAB}(?:passengers?|pax|people|persons?|adults?|travell?ers?|tickets?|seats?|of us)\b", text, re.I):
         n = _num(m.group(1))
         if n:
             counts.append(n)
+    for m in re.finditer(r"\bx\s?(\d{1,2})\b|\b(\d{1,2})\s?x\b", text, re.I):
+        counts.append(int(m.group(1) or m.group(2)))
     for m in re.finditer(rf"\b(?:family|party|group)\s+of\s+({_NUMRE})\b", text, re.I):
         counts.append(_num(m.group(1)))
     for m in re.finditer(rf"\bme\s+and\s+({_NUMRE})\s+others?\b", text, re.I):
         counts.append(_num(m.group(1)) + 1)
-    if re.search(r"\b(?:me|myself)\s+and\s+(?:my|our)\s+\w+", text, re.I):
-        counts.append(2)
-    if re.search(r"\bfor\s+myself\b|\bfor\s+me\b(?!\s+and\b)", text, re.I):
+    _CONJ = r"(?:and|n|&|\+)"
+    for m in re.finditer(rf"\b(?:me|myself)\s+{_CONJ}\s+(?:my|our)\s+(?:({_NUMRE})\s+)?([a-z]+)\b"
+                         rf"(\s*(?:{_CONJ}\s+\S+|,\s*(?:my\s+|\d|{_NUMRE}\b)\S*))?", text, re.I):
+        word = m.group(2).lower()
+        if m.group(3):
+            unsure = True          # 'me and my wife and son', 'me and my 2 kids and my mother': size not stated
+        elif m.group(1):
+            counts.append(1 + _num(m.group(1)))
+        elif word.endswith("s") and word not in {"boss", "bus"}:
+            unsure = True          # 'me and my kids'
+        else:
+            counts.append(2)
+    for m in re.finditer(rf"\bme\s+{_CONJ}\s+({_NUMRE})\s+[a-z]+", text, re.I):
+        counts.append(1 + _num(m.group(1)))
+    for m in re.finditer(rf"\bmy\s+(?:({_NUMRE})\s+)?([a-z]+)\s+{_CONJ}\s+me\b", text, re.I):
+        word = m.group(2).lower()
+        if m.group(1):
+            counts.append(1 + _num(m.group(1)))
+        elif word.endswith("s") and word not in {"boss", "bus"}:
+            unsure = True          # 'my parents and me'
+        else:
+            counts.append(2)
+    if re.search(r"\bfor\s+myself\b|\bfor\s+me\b(?!\s+(?:and|n|&|\+)\b)", text, re.I):
         counts.append(1)
     if re.search(r"\b(?:just|only)\s+(?:me|myself)\b|\bsolo\b|\balone\b|\bsingle\s+passenger\b|\bone\s+passenger\b", text, re.I):
         counts.append(1)
+    if re.search(rf"\b{_NUMRE}\b[^.;]{{0,60}}?\bor\s+(?:maybe\s+|perhaps\s+|possibly\s+)?{_NUMRE}\b", text, re.I):
+        unsure = True              # '2 tickets ... or maybe 3'
+    if counts and re.search(r"\b(?:not\s+sure|unsure|undecided|haven'?t\s+decided|maybe|perhaps|tbd)\b", text, re.I):
+        unsure = True
     n, a = _pick(counts)
+    if unsure:
+        a = True
     if re.search(rf"\b{_NUMRE}\s*(?:or|to|-|and/or)\s*{_NUMRE}\s+(?:passengers?|pax|people|persons?|adults?|travell?ers?|tickets?|seats?)\b", text, re.I):
         a = True
     if a:
@@ -187,12 +225,30 @@ def _flight(text: str) -> Tuple[Dict[str, Any], List[str]]:
 _AMT = re.compile(
     r"(?:(?:[$\u20b9\u20ac\u00a3]|\brs\.?|\binr\b|\busd\b|\beur\b)\s*(\d[\d,]*(?:\.\d{1,2})?)"
     r"|(\d[\d,]*(?:\.\d{1,2})?)\s*(?:dollars?|usd|rupees?|inr|bucks|euros?|eur))", re.I)
-_ACCT = r"((?:[A-Za-z]{2,5}-\d{3,})|(?:\d{3,}-\d{3,})|(?:\d{6,}))"
-_FILLER = {"no", "please", "thanks", "thank", "kindly", "also", "and", "then", "now", "today", "tomorrow",
+_ACCT_TOK = re.compile(r"(?<![\w-])((?:[A-Za-z]{2,5}-\d{3,})|(?:\d{3,}-\d{3,})|(?:\d{6,}))(?![\w-])")
+_BARE = re.compile(r"(?<![\w.\-#/$,])(\d{1,2}(?:,\d{2})+,\d{3}|\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(k|thousand|lakhs?|hundred)?(?![\w%\-/]|,\d)", re.I)
+_UNITS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+          "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+          "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40,
+          "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+_MULT = {"hundred": 100, "thousand": 1000, "k": 1000, "lakh": 100000, "lakhs": 100000}
+_WORDAMT = re.compile(r"\b((?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[\s-]+(?:one|two|three|four|five|six|seven|eight|nine))?"
+                      r"|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)"
+                      r"\s+(hundred|thousand|lakhs?)\b", re.I)
+_FILLER = {"no", "please", "pls", "thanks", "thank", "thx", "kindly", "also", "and", "then", "now", "today", "tomorrow",
            "asap", "urgently", "i", "can", "could", "would", "it", "this", "that", "the", "my", "we", "you",
-           "from", "using", "with", "for", "on", "at", "by"}
-_NAME_BAN = {"account", "savings", "checking", "current", "bank", "transfer", "payment", "my", "the",
-             "please", "today", "now", "tomorrow", "from", "into", "using", "with", "for"}
+           "from", "frm", "using", "with", "for", "on", "at", "by", "to", "account", "acct", "acc", "a/c", "his", "her",
+           "their", "payee", "via", "into", "bill"}
+_NAME_BAN = {"account", "acct", "acc", "savings", "checking", "current", "bank", "transfer", "payment", "my", "the",
+             "please", "today", "now", "tomorrow", "from", "frm", "into", "using", "with", "for", "same", "myself",
+             "me", "us", "a", "an", "their", "his", "her", "our", "this", "that", "it"}
+_ROLES = {"landlord", "friend", "brother", "sister", "mom", "mum", "dad", "mother", "father", "boss", "uncle", "aunt",
+          "tenant", "vendor", "supplier", "plumber", "colleague", "cousin", "son", "daughter", "wife", "husband"}
+_CONNECT = {"of", "&"}
+_NAME_END = (_FILLER | _NAME_BAN | {"payee", "acct", "acc", "account", "a/c"}) - {"and", "or"}
+_SRC_STRONG = re.compile(r"\b(?:from|frm|source|debit(?:ing)?|use|using)\b", re.I)
+_DST_STRONG = re.compile(r"\b(?:to|into|beneficiary|destination|recipient|credit(?:ing)?|their|his|her|payee(?:'s)?)\b", re.I)
+_SRC_WEAK = re.compile(r"\b(?:my|our)\s+(?:\w+\s+)?(?:account|acct|acc|a/c|savings|checking|current)\b|\b(?:my|our)\s*$", re.I)
 
 
 def _money(s: str) -> str:
@@ -200,53 +256,135 @@ def _money(s: str) -> str:
     return f"{float(s):.2f}"
 
 
+def _amounts(text: str) -> List[str]:
+    marked = [_money(m.group(1) or m.group(2)) for m in _AMT.finditer(text)]
+    if marked:
+        return marked
+    stripped = _ACCT_TOK.sub(" ", text)
+    out = []
+    for m in _WORDAMT.finditer(stripped):
+        head = re.split(r"[\s-]+", m.group(1).lower())
+        out.append(f"{sum(_UNITS[h] for h in head) * _MULT[m.group(2).lower()]:.2f}")
+    for m in _BARE.finditer(stripped):
+        n = float(m.group(1).replace(",", "") + (m.group(2) or ""))
+        if m.group(3):
+            n *= _MULT[m.group(3).lower()]
+        if 0 < n < 1e9:
+            out.append(f"{n:.2f}")
+    return out
+
+
+def _accounts(text: str) -> Tuple[List[str], List[str], List[str]]:
+    """(source, destination, unclassified) account tokens, decided from the words just before each token."""
+    src: List[str] = []
+    dst: List[str] = []
+    unk: List[str] = []
+    prev = 0
+    for m in _ACCT_TOK.finditer(text):
+        tok = m.group(1).upper()
+        win = re.split(r"[.!?;]\s", text[prev:m.start()])[-1]
+        prev = m.end()
+        last_s = max((x.end() for x in _SRC_STRONG.finditer(win)), default=-1)
+        last_d = max((x.end() for x in _DST_STRONG.finditer(win)), default=-1)
+        if last_s < 0 and last_d < 0:
+            kind = "s" if _SRC_WEAK.search(win) else "u"
+        else:
+            kind = "s" if last_s > last_d else "d"
+        {"s": src, "d": dst, "u": unk}[kind].append(tok)
+    return src, dst, unk
+
+
+def _name_run(s: str, need_cap: bool, lower_ok_single: bool = False) -> Optional[str]:
+    toks = s.split()
+    run: List[str] = []
+    stopped_by_comma = False
+    for i, t in enumerate(toks[:6]):
+        if run and t[:1] in "([\"'\u201c\u2018":
+            return None          # 'John (Smith)': never return half a name
+        core = t.rstrip(",;:)")
+        ends = core != t
+        bare = core.rstrip(".")
+        if not bare or not re.fullmatch(r"[A-Za-z][A-Za-z&'\-]*", bare):
+            if run and bare[:1].isalpha():
+                return None      # a name that stops on an odd character is never returned half-read
+            break
+        low = bare.lower()
+        if low.endswith(("'s", "\u2019s")):
+            return None          # "Priya's rent": a possessive, the payee is not clear
+        if run and low in ("or", "and", "/", "nor"):
+            return None          # 'Alice or Bob', 'Alice and Bob': more than one payee, ask
+        if low in _NAME_BAN or (low in _FILLER and low != "bill"):
+            break
+        if low in _CONNECT and run and i + 1 < len(toks) and toks[i + 1][:1].isupper():
+            run.append(low)
+            continue
+        if low in _CONNECT:
+            break
+        if run and bare[:1].islower() and low not in _CONNECT:
+            if low in _NAME_END:
+                break
+            return None          # a lowercase word after a name: is it part of the name? never guess
+        run.append(core if core.endswith(".") and bare.lower() in ("mr", "mrs", "ms", "dr") else bare)
+        if ends:
+            break
+        if len(run) >= 4:
+            break
+    if not run:
+        return None
+    if need_cap and not run[0][:1].isupper():
+        if lower_ok_single and len(run) == 1:
+            return run[0]
+        return None
+    return " ".join(run)
+
+
 def _banking(text: str) -> Tuple[Dict[str, Any], List[str]]:
     out: Dict[str, Any] = {}
     amb: List[str] = []
-    amts = [_money(m.group(1) or m.group(2)) for m in _AMT.finditer(text)]
-    v, a = _pick(amts)
+    v, a = _pick(_amounts(text))
     if a:
         amb.append("amount")
     elif v:
         out["amount"] = v
 
-    src: List[str] = []
-    dst: List[str] = []
-    for m in re.finditer(rf"\b(?:from|source|debit(?:ing)?)\s+(?:my\s+)?(?:account\s+)?(?:number\s+|no\.?\s*|#\s*)?{_ACCT}", text, re.I):
-        src.append(m.group(1).upper())
-    for m in re.finditer(rf"\b(?:my\s+account|account\s+(?:number|no\.?))\s*(?:is\s*)?[:#]?\s*{_ACCT}", text, re.I):
-        src.append(m.group(1).upper())
-    for m in re.finditer(rf"\b(?:to|into|beneficiary|destination|recipient|credit(?:ing)?)\s+(?:the\s+)?(?:account\s+)?(?:number\s+|no\.?\s*|#\s*)?{_ACCT}", text, re.I):
-        dst.append(m.group(1).upper())
-    src = [x for x in src if x not in dst]
-    v, a = _pick(src)
-    out_amb = []
+    src, dst, unk = _accounts(text)
+    allt = list(dict.fromkeys(src + dst + unk))
+    s_set, d_set = list(dict.fromkeys(src)), list(dict.fromkeys(dst))
+    u_set = [x for x in dict.fromkeys(unk) if x not in s_set and x not in d_set]
+    if len(allt) == 2 and len(u_set) == 1:            # a transfer has one source and one destination
+        if len(s_set) == 1 and not d_set:
+            d_set = u_set
+        elif len(d_set) == 1 and not s_set:
+            s_set = u_set
+    s_set = [x for x in s_set if x not in d_set] or s_set
+    v, a = _pick(s_set)
     if a:
-        out_amb.append("account_number")
+        amb.append("account_number")
     elif v:
         out["account_number"] = v
-    v, a = _pick(dst)
+    v, a = _pick(d_set)
     if a:
-        out_amb.append("to_account")
+        amb.append("to_account")
     elif v:
         out["to_account"] = v
-    amb += out_amb
 
     names: List[str] = []
-    for m in re.finditer(r"\b(?i:pay(?:ing)?|payee|beneficiary|recipient|send(?:ing)?[^.]{0,40}?\bto|transfer[^.]{0,60}?\bto|to)\s*:?\s+"
-                         r"([A-Z][a-z]+(?:\s+(?:[A-Z][a-z]+|[A-Z]\.)){0,2})", text):
-        parts = _clean(m.group(1)).split(" ")
-        while len(parts) > 1 and parts[-1].lower() in _FILLER:
-            parts.pop()
-        cand = " ".join(parts)
-        if parts[0].lower() in _NAME_BAN or parts[0].lower() in _FILLER:
-            continue
-        names.append(cand)
-    v, a = _pick(names)
+    for m in re.finditer(r"\b(?i:payee|beneficiary|recipient)(?:'s)?\s*(?:name\s*)?(?:is\s*)?[:\-]?\s+(?=(\S[^\n]*))", text):
+        n = _name_run(m.group(1), need_cap=False)
+        if n:
+            names.append(n)
+    for m in re.finditer(r"\b(?i:to|pay(?:ing)?)\s+(?:(?i:the|my|our)\s+)?(?:(?:" + "|".join(_ROLES) + r")\s+)?(?=(\S[^\n]*))", text):
+        n = _name_run(m.group(1), need_cap=True, lower_ok_single=bool(re.match(r"(?i:\s*to\b)", m.group(0))))
+        if n and not re.fullmatch(r"\d.*", n):
+            names.append(n)
+    keyed: Dict[str, str] = {}
+    for n in names:
+        keyed.setdefault(re.sub(r"[^a-z0-9 ]", "", n.lower()), n)
+    v, a = _pick(list(keyed))
     if a:
         amb.append("payee")
     elif v:
-        out["payee"] = v
+        out["payee"] = " ".join(w.capitalize() if w.islower() else w for w in keyed[v].split())
     return out, amb
 
 
@@ -297,34 +435,91 @@ def _ecommerce(text: str) -> Tuple[Dict[str, Any], List[str]]:
 
 
 # ---------------------------------------------------------------- healthcare
+_DFUNC = {"for", "with", "about", "abt", "re", "regarding", "to", "on", "at", "my", "policy", "ins", "insurance", "and",
+          "the", "a", "an", "thx", "thanks", "pls", "please", "fr", "reason", "is", "i", "need", "want", "see", "book",
+          "consult", "get", "me", "appointment", "appt", "visit", "checkup", "schedule", "hv", "have", "cardiologist",
+          "dermatologist", "derm", "neurologist", "specialist", "pediatrician", "gp", "physician", "who", "in", "from",
+          "under", "using", "by", "tomorrow", "today", "next", "this"}
+_REASON_BAD = {"tomorrow", "today", "tonight", "next", "this", "monday", "tuesday", "wednesday", "thursday", "friday",
+               "saturday", "sunday", "morning", "afternoon", "evening", "me", "myself", "my", "dr", "doctor", "him", "her"}
+_REASON_END = (r"(?=\s+(?:with|using|under|policy|insurance|ins|my|on|at|and|by|thx|thanks|pls|please|for|since|next|tomorrow|today|tonight|this|coming|before|after|within|asap)\b"
+               r"|\s*[,.;\u2013\u2014]|\s+[-\u2013\u2014]\s|\s*$)")
+
+
+def _doc_run(s: str, need_cap: bool) -> Optional[str]:
+    toks = s.split()
+    run: List[str] = []
+    for t in toks[:4]:
+        core = t.rstrip(",;:")
+        ended = core != t
+        bare = core.rstrip(".")
+        if not re.fullmatch(r"[A-Za-z][A-Za-z'\-]*", bare) or bare.lower() in _DFUNC:
+            break
+        run.append(bare)
+        if ended:
+            break
+    if not run:
+        return None
+    if len(run) >= 3 and all(w.islower() for w in run):
+        return "?"                   # three lowercase words after 'dr': where does the name end?
+    if need_cap and not run[0][:1].isupper():
+        return None
+    return " ".join(w.capitalize() if w.islower() else w for w in run)
+
+
 def _healthcare(text: str) -> Tuple[Dict[str, Any], List[str]]:
     out: Dict[str, Any] = {}
     amb: List[str] = []
     docs: List[str] = []
-    for m in re.finditer(r"\b(?:Dr\.?|Doctor)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)", text):
-        docs.append("Dr. " + m.group(1))
+    unclear = False
+    for m in re.finditer(r"\b(dr|doctor)\b\.?\s*(?=(\S[^\n]*))", text, re.I):
+        n = _doc_run(m.group(2), need_cap=(m.group(1).lower() == "doctor"))
+        if n == "?":
+            unclear = True
+        elif n:
+            docs.append("Dr. " + n)
+    if not docs and not unclear:
+        for m in re.finditer(r"\b(?:with|see|consult(?:ing)?)\s+([A-Z][a-z]+\s+[A-Z][a-z]+)\b", text):
+            if m.group(1).split()[0].lower() not in _DFUNC:
+                docs.append("Dr. " + m.group(1))
     v, a = _pick(docs)
-    if a:
+    if a or unclear:
         amb.append("doctor")
     elif v:
         out["doctor"] = v
 
     reasons: List[str] = []
-    for m in re.finditer(r"\b(?:reason\s*(?:is|:)|for|regarding|about)\s+(?:an?\s+|my\s+|the\s+)?"
-                         r"([A-Za-z][A-Za-z \-]*?)(?=\s+(?:with|using|under|policy|insurance|on|at|and|by)\b|\s*[,.;]|\s*$)", text, re.I):
+    for m in re.finditer(r"\b(?:reason\s*(?:is|:)?|for|regarding|about|abt|\bre\b\s*:?|fr|concerning)\s+(?:an?\s+|my\s+|the\s+)?"
+                         r"([A-Za-z][A-Za-z \-']*?)" + _REASON_END, text, re.I):
         r = _clean(m.group(1))
-        if not r or r.lower().startswith(("dr", "doctor", "me", "myself", "my ")):
+        if not r or r.lower().split()[0] in _REASON_BAD or r.lower().startswith(("dr ", "dr.", "doctor")):
             continue
         reasons.append(_title(r))
-    v, a = _pick(reasons)
+    if not reasons:
+        segs = [x.strip() for x in re.split(r"[,;\u2013\u2014]|\s-\s|\.\s", re.sub(r"\b(Dr|Mr|Mrs|Ms)\.", r"\1", text, flags=re.I))]
+        di = [i for i, x in enumerate(segs) if re.search(r"\b(?:dr|doctor)\b", x, re.I)]
+        pi = [i for i, x in enumerate(segs) if re.search(r"\b(?:policy|insurance|ins)\b", x, re.I)]
+        if di and pi and pi[0] - di[0] == 2 and segs[di[0] + 1] and not re.search(r"\d|@", segs[di[0] + 1]):
+            cand = _clean(segs[di[0] + 1])
+            name_words = {w.lower() for d in docs for w in d.split()}
+            if not {w.lower() for w in cand.split()} <= name_words:
+                reasons.append(cand)
+    if not reasons:
+        for m in re.finditer(r"\bi\s+(?:have|hv|got|am\s+having|ve\s+got)\s+(?:an?\s+|some\s+)?([a-z][a-z \-]*?)"
+                             r"(?=\s*[,.;]|\s+(?:and|so|since|get|book)\b|\s*$)", text, re.I):
+            reasons.append(_clean(m.group(1)))
+    keyed = {x.lower(): x for x in reasons}
+    v, a = _pick(list(keyed))
     if a:
         amb.append("reason")
     elif v:
-        out["reason"] = v
+        out["reason"] = " ".join(w.capitalize() if w.islower() else w for w in keyed[v].split()) if keyed[v].islower() else keyed[v]
 
     pols = [m.group(1).upper() for m in re.finditer(r"\b(POL-\d+)\b", text, re.I)]
-    for m in re.finditer(r"\bpolicy\s*(?:number|no\.?|#|id)?\s*[:#]?\s*((?=[A-Za-z0-9-]*\d)[A-Za-z0-9][A-Za-z0-9-]{3,})", text, re.I):
+    for m in re.finditer(r"\b(?:policy|insurance|ins|plan)\s*(?:number|no\.?|#|id)?\s*(?:is\s*)?[:#]?\s*((?=[A-Za-z0-9-]*\d)[A-Za-z0-9][A-Za-z0-9-]{3,})", text, re.I):
         pols.append(m.group(1).upper())
+    for m in re.finditer(r"(?<![\w-])([A-Za-z]{2,5}-\d{3,}(?:-\d+)?)(?![\w-])", text):
+        pols.append(m.group(1).upper())          # a second, different policy-shaped value is a conflict
     v, a = _pick(pols)
     if a:
         amb.append("policy_no")
@@ -344,7 +539,7 @@ def _strip_filler(s: str) -> str:
     prev = None
     while prev != s:
         prev = s
-        s = _clean(_TAIL.sub("", s))
+        s = _clean(_TAIL.sub("", s)).rstrip(" -\u2013\u2014")
     return s
 
 
@@ -367,15 +562,29 @@ def _email(text: str) -> Tuple[Dict[str, Any], List[str]]:
     subs: List[str] = []
     for m in re.finditer(r"\b(?:subject(?:\s+line)?|titled|called|headed)\s*(?:is|of|as|:|-)?\s*[\"\u201c\u2018']([^\"\u201d\u2019']+)[\"\u201d\u2019']", text, re.I):
         subs.append(_clean(m.group(1)))
+    _SEND = r"(?=,?\s+(?:and\s+(?:say|tell|ask|let|cc)|saying|telling|asking|with|cc|bcc)\b|[;\n]|\.(?:\s|$)|$)"
     if not subs:
-        for m in re.finditer(r"\bsubject(?:\s+line)?\s*(?:is|of|as|:)\s*([^.;\n]+?)(?=,?\s+(?:and|to|saying|with|cc|bcc)\b|[.;\n]|$)", text, re.I):
+        for m in re.finditer(r"\bsubject(?:\s+line)?\s*(?:is|of|as|:)?\s*([^.;\n]+?)" + _SEND, text, re.I):
             subs.append(_clean(m.group(1)))
+    weak: List[str] = []
+    if not subs:
+        for m in re.finditer(r"\b(?:titled|called|headed|about|abt|regarding|concerning|re)\b\s*:?\s+([^.;\n]+?)" + _SEND, text, re.I):
+            weak.append(_clean(m.group(1)))
+        for m in re.finditer(r"\s[-\u2013\u2014]\s+([^.;\n]+?)" + _SEND, text):
+            weak.append(_clean(m.group(1)))
+    if len(re.findall(r"\bsubject(?:\s+line)?\s*(?:is|of|as|:)?\s+\S", text, re.I)) > 1:
+        amb.append("subject")
     subs = [_strip_filler(x) for x in subs]
-    v, a = _pick(subs)
+    weak = [x for x in (_strip_filler(y) for y in weak)
+            if x and x.lower() not in ("thanks", "thank you", "please", "pls", "thx", "cheers") and "@" not in x]
+    if not subs:
+        subs = weak
+    keyed = {x.lower(): x for x in subs}
+    v, a = _pick(list(keyed))
     if a:
         amb.append("subject")
     elif v:
-        out["subject"] = v
+        out["subject"] = keyed[v]
     return out, amb
 
 
@@ -385,12 +594,20 @@ _EXTRACT: Dict[str, Callable[[str], Tuple[Dict[str, Any], List[str]]]] = {
 }
 
 
+_CORRECTION = re.compile(r"\b(?:actually|oh\s+wait|wait|scratch\s+that|i\s+mean|make\s+that|on\s+second\s+thought|no\s+maybe|"
+                         r"sorry|correction|or\s+maybe|not\s+sure|unsure|undecided|never\s*mind|hmm+|ignore\s+that|disregard)\b", re.I)
+
+
 def compile_task(domain: str, text: str) -> Compiled:
     d = (domain or "").lower().strip()
     if d not in _EXTRACT:
         raise ValueError(f"unknown domain {domain!r}; expected one of {DOMAINS}")
     text = text or ""
     intent, amb = _EXTRACT[d](text)
+    if _CORRECTION.search(text):
+        # the user changed their mind or hedged: every value we found is unconfirmed, ask again
+        amb = list(amb) + [k for k in intent if k != "contact_email"]
+        intent = {}
     missing = [f for f in REQUIRED[d] if f not in intent and f not in amb]
     status = "ok" if not missing and not amb else "needs_clarification"
     return Compiled(status=status, domain=d, intent=intent if status == "ok" else {},
