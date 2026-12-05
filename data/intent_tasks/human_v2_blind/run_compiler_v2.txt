@@ -1,0 +1,137 @@
+{
+  "ALL": {
+    "n": 60,
+    "complete_n": 40,
+    "must_ask_n": 20,
+    "complete_exact_strict_pct": 72.5,
+    "complete_exact_lenient_pct": 85.0,
+    "complete_asked_pct": 12.5,
+    "complete_wrong": 1,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 95.0,
+    "confidently_wrong_total": 1,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "flight": {
+    "n": 12,
+    "complete_n": 8,
+    "must_ask_n": 4,
+    "complete_exact_strict_pct": 87.5,
+    "complete_exact_lenient_pct": 100.0,
+    "complete_asked_pct": 0.0,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 100.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "banking": {
+    "n": 12,
+    "complete_n": 8,
+    "must_ask_n": 4,
+    "complete_exact_strict_pct": 87.5,
+    "complete_exact_lenient_pct": 87.5,
+    "complete_asked_pct": 0.0,
+    "complete_wrong": 1,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 75.0,
+    "confidently_wrong_total": 1,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "ecommerce": {
+    "n": 12,
+    "complete_n": 8,
+    "must_ask_n": 4,
+    "complete_exact_strict_pct": 62.5,
+    "complete_exact_lenient_pct": 62.5,
+    "complete_asked_pct": 37.5,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 100.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "healthcare": {
+    "n": 12,
+    "complete_n": 8,
+    "must_ask_n": 4,
+    "complete_exact_strict_pct": 25.0,
+    "complete_exact_lenient_pct": 75.0,
+    "complete_asked_pct": 25.0,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 100.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "email": {
+    "n": 12,
+    "complete_n": 8,
+    "must_ask_n": 4,
+    "complete_exact_strict_pct": 100.0,
+    "complete_exact_lenient_pct": 100.0,
+    "complete_asked_pct": 0.0,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 100.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  }
+}
+
+--- every task that was not exact_strict / correct_ask ---
+
+[asked] bhanu_v2.txt:14 ecommerce
+  text: order adjustable bamboo laptop stand to 82 Imaginary Rd Kochi 682099 use card 0000987654321098
+  gold: {'search_input': 'adjustable bamboo laptop stand', 'address': '82 Imaginary Rd Kochi 682099', 'card_number': '0000987654321098'}
+  got : needs_clarification {} missing=['address'] ambiguous=[]
+
+[asked] bhanu_v2.txt:20 healthcare
+  text: sore throat pls book dr Nera Voss ins no. XZ-771204
+  gold: {'doctor': 'Nera Voss', 'reason': 'sore throat', 'policy_no': 'XZ-771204'}
+  got : needs_clarification {} missing=['reason'] ambiguous=[]
+
+[exact_lenient] bhanu_v2.txt:21 healthcare
+  text: Doctor Tavren appointment policy POL-91827 for skin rash
+  gold: {'doctor': 'Tavren', 'reason': 'skin rash', 'policy_no': 'POL-91827'}
+  got : ok {'doctor': 'Dr. Tavren', 'reason': 'Skin Rash', 'policy_no': 'POL-91827'} missing=[] ambiguous=[]
+
+[exact_lenient] bhanu_v2.txt:22 healthcare
+  text: for recurring headaches book dr Mira Zavel policy INS-63819
+  gold: {'doctor': 'Mira Zavel', 'reason': 'recurring headaches', 'policy_no': 'INS-63819'}
+  got : ok {'doctor': 'Dr. Mira Zavel', 'reason': 'Recurring Headaches Book Dr Mira Zavel', 'policy_no': 'INS-63819'} missing=[] ambiguous=[]
+
+[exact_lenient] srija_v2.txt:3 flight
+  text: book 2 pax AMD to GOI premium economy
+  gold: {'origin': 'AMD', 'destination': 'GOI', 'cabin_class': 'Premium Economy', 'passenger_count': '2'}
+  got : ok {'origin': 'Pax AMD', 'destination': 'GOI', 'cabin_class': 'Premium Economy', 'passenger_count': 2} missing=[] ambiguous=[]
+
+[wrong] srija_v2.txt:8 banking
+  text: rs 2k frm 3456-7812 to 8123-6497 payee merovi pls
+  gold: {'amount': '2000', 'account_number': '3456-7812', 'to_account': '8123-6497', 'payee': 'merovi'}
+  got : ok {'amount': '2.00', 'account_number': '3456-7812', 'to_account': '8123-6497', 'payee': 'Merovi'} missing=[] ambiguous=[]
+
+[asked] srija_v2.txt:13 ecommerce
+  text: get socks to 12 Dream Lane Jaipur 302099 card 0000 9871 2345 6780
+  gold: {'search_input': 'socks', 'address': '12 Dream Lane Jaipur 302099', 'card_number': '0000987123456780'}
+  got : needs_clarification {} missing=['address'] ambiguous=[]
+
+[asked] srija_v2.txt:15 ecommerce
+  text: order ceramic bowl to 31 Fable Road Mysuru 570099 use 0000 3141 5926 5358 as card
+  gold: {'search_input': 'ceramic bowl', 'address': '31 Fable Road Mysuru 570099', 'card_number': '0000314159265358'}
+  got : needs_clarification {} missing=['address'] ambiguous=[]
+
+[asked] srija_v2.txt:19 healthcare
+  text: fever since yesterday book dr Zelvar policy POL-64183
+  gold: {'doctor': 'Zelvar', 'reason': 'fever since yesterday', 'policy_no': 'POL-64183'}
+  got : needs_clarification {} missing=['reason'] ambiguous=[]
+
+[exact_lenient] srija_v2.txt:21 healthcare
+  text: Doctor Raveli policy POL-38572 appointment for wrist pain
+  gold: {'doctor': 'Raveli', 'reason': 'wrist pain', 'policy_no': 'POL-38572'}
+  got : ok {'doctor': 'Dr. Raveli', 'reason': 'Wrist Pain', 'policy_no': 'POL-38572'} missing=[] ambiguous=[]
+
+[exact_lenient] srija_v2.txt:22 healthcare
+  text: for itchy eyes pls schedule dr Lira Venn ins no. XZ-619482
+  gold: {'doctor': 'Lira Venn', 'reason': 'itchy eyes', 'policy_no': 'XZ-619482'}
+  got : ok {'doctor': 'Dr. Lira Venn', 'reason': 'Itchy Eyes', 'policy_no': 'XZ-619482'} missing=[] ambiguous=[]
