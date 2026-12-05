@@ -1,0 +1,30 @@
+flight | pls get biz tickets x3 from DEL to BLR | DEL, BLR, Business, 3
+flight | me and my wife need eco seats from Indore to Kolkata | Indore, Kolkata, Economy, 2
+flight | book 2 pax AMD to GOI premium economy | AMD, GOI, Premium Economy, 2
+flight | from Bhopal to Mumbai need 1 seat in first class | Bhopal, Mumbai, First, 1
+flight | 2 eco tickets from Chennai to Madurai or Coimbatore either destination undecided | UNDERSPECIFIED: destination
+flight | book 2 seats from Hyderabad to Pune in whatever cabin I usually take | UNDERSPECIFIED: cabin
+banking | send 1,500 from ACC-5274 to ACC-6813 payee ZAVENO | 1500, ACC-5274, ACC-6813, ZAVENO
+banking | rs 2k frm 3456-7812 to 8123-6497 payee merovi pls | 2000, 3456-7812, 8123-6497, merovi
+banking | transfer $42 from ACC-7362 to ACC-1958 payee Lurevi | 42, ACC-7362, ACC-1958, Lurevi
+banking | pay ten thousand frm 7123-8946 to 6398-2174 payee Osvani | 10000, 7123-8946, 6398-2174, Osvani
+banking | send 700 from ACC-8472 to ACC-5391 or ACC-2916 for payee Zoravi only one transfer | UNDERSPECIFIED: to_account
+banking | pay 300 to ACC-7528 payee nelvix frm my usual acct | UNDERSPECIFIED: from_account
+ecommerce | get socks to 12 Dream Lane Jaipur 302099 card 0000 9871 2345 6780 | socks, 12 Dream Lane Jaipur 302099, 0000987123456780
+ecommerce | buy wireless rechargeable reading light ship to 72 Fiction Ave Seattle WA 98199 card 0000321654987654 | wireless rechargeable reading light, 72 Fiction Ave Seattle WA 98199, 0000321654987654
+ecommerce | order ceramic bowl to 31 Fable Road Mysuru 570099 use 0000 3141 5926 5358 as card | ceramic bowl, 31 Fable Road Mysuru 570099, 0000314159265358
+ecommerce | pls get insulated stainless steel lunch container delivered to 4 Dream St Nagpur 440099 card 0000271828182845 | insulated stainless steel lunch container, 4 Dream St Nagpur 440099, 0000271828182845
+ecommerce | buy one cushion deliver to either 3 Fable Rd Pune 411099 or 5 Dream Rd Pune 411099 card 0000123412341234 | UNDERSPECIFIED: address
+ecommerce | order a wall clock to 19 Fiction Lane Patna 800099 use my regular card | UNDERSPECIFIED: card
+healthcare | fever since yesterday book dr Zelvar policy POL-64183 | Zelvar, fever since yesterday, POL-64183
+healthcare | need Dr. Tavi Norel for dry cough ins no. XZ-928173 | Dr. Tavi Norel, dry cough, XZ-928173
+healthcare | Doctor Raveli policy POL-38572 appointment for wrist pain | Raveli, wrist pain, POL-38572
+healthcare | for itchy eyes pls schedule dr Lira Venn ins no. XZ-619482 | Lira Venn, itchy eyes, XZ-619482
+healthcare | need one appointment with Dr. Vezari or Dr. Nuvell for ear pain policy POL-91836 | UNDERSPECIFIED: doctor
+healthcare | book my usual doctor for stomach pain policy POL-73281 | UNDERSPECIFIED: doctor
+email | email veno@example.invalid - Project checklist | veno@example.invalid, Project checklist
+email | pls mail luri@example.invalid re travel plan | luri@example.invalid, travel plan
+email | send to navo@example.invalid subject Updated minutes cc zora@example.invalid | navo@example.invalid, Updated minutes
+email | email teli@example.invalid about the room booking | teli@example.invalid, the room booking
+email | send one email to melo@example.invalid or zavi@example.invalid subject Draft ready | UNDERSPECIFIED: recipient
+email | email my usual contact subject Schedule change | UNDERSPECIFIED: recipient

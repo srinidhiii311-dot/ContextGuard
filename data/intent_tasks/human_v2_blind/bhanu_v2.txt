@@ -1,0 +1,30 @@
+flight | need eco from MAA to HYD for me and my wife pls | MAA, HYD, Economy, 2
+flight | Jaipur to Kochi biz x3 please | Jaipur, Kochi, Business, 3
+flight | 2 pax from BOM to CCU in premium economy | BOM, CCU, Premium Economy, 2
+flight | book First cabin from Lucknow to Surat for 1 person | Lucknow, Surat, First, 1
+flight | book 3 eco seats from Nagpur pls | UNDERSPECIFIED: destination
+flight | book 2 biz seats from Patna to Ranchi actually maybe 4 seats instead not sure | UNDERSPECIFIED: passengers
+banking | transfer Rs 1,500 frm 6234-8912 to 9876-2341 payee NERAVI | 1500, 6234-8912, 9876-2341, NERAVI
+banking | send 2k from ACC-7821 to ACC-9032 for payee velnix | 2000, ACC-7821, ACC-9032, velnix
+banking | pay $75 frm ACC-6118 to ACC-3927 payee Orvani | 75, ACC-6118, ACC-3927, Orvani
+banking | move ten thousand from 8812-3467 to 7231-6589 payee Tivora | 10000, 8812-3467, 7231-6589, Tivora
+banking | send 850 frm ACC-7419 to ACC-8526 pls | UNDERSPECIFIED: payee
+banking | pay Nivaro 500 frm ACC-3291 to ACC-6148 actually maybe 900 instead cant decide | UNDERSPECIFIED: amount
+ecommerce | buy mug ship to 17 Fable Lane Pune 411099 card 0000 1234 5678 9012 | mug, 17 Fable Lane Pune 411099, 0000123456789012
+ecommerce | order adjustable bamboo laptop stand to 82 Imaginary Rd Kochi 682099 use card 0000987654321098 | adjustable bamboo laptop stand, 82 Imaginary Rd Kochi 682099, 0000987654321098
+ecommerce | get a blue notebook delivered to 9 Mythic St Chennai 600099 card 0000 2468 1357 9024 | blue notebook, 9 Mythic St Chennai 600099, 0000246813579024
+ecommerce | pls buy foldable fabric storage basket ship to 41 Fable Ave Austin TX 78799 card 0000135792468013 | foldable fabric storage basket, 41 Fable Ave Austin TX 78799, 0000135792468013
+ecommerce | order a pencil case to 6 Imaginary Lane Surat 395099 | UNDERSPECIFIED: card
+ecommerce | buy a kettle actually maybe a toaster not decided ship to 8 Mythic Rd Delhi 110099 card 0000112233445566 | UNDERSPECIFIED: product
+healthcare | need appointment with Dr. Virel for ankle pain policy POL-78214 | Dr. Virel, ankle pain, POL-78214
+healthcare | sore throat pls book dr Nera Voss ins no. XZ-771204 | Nera Voss, sore throat, XZ-771204
+healthcare | Doctor Tavren appointment policy POL-91827 for skin rash | Tavren, skin rash, POL-91827
+healthcare | for recurring headaches book dr Mira Zavel policy INS-63819 | Mira Zavel, recurring headaches, INS-63819
+healthcare | book Dr. Orel for back pain pls | UNDERSPECIFIED: policy
+healthcare | see Dr. Fenari for knee pain actually maybe shoulder pain not sure which to mention policy POL-47281 | UNDERSPECIFIED: reason
+email | mail neri@example.invalid subject Friday notes | neri@example.invalid, Friday notes
+email | send to tavo@example.invalid re budget draft | tavo@example.invalid, budget draft
+email | email zeli@example.invalid about revised agenda cc mavi@example.invalid | zeli@example.invalid, revised agenda
+email | send mail to orvi@example.invalid titled Workshop update | orvi@example.invalid, Workshop update
+email | pls send an email subject Meeting moved | UNDERSPECIFIED: recipient
+email | mail ravo@example.invalid subject April review actually maybe May review not decided | UNDERSPECIFIED: subject
