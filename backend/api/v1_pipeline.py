@@ -75,8 +75,8 @@ class TaskInitRequest(BaseModel):
     )
     origin: Optional[str] = Field(None, description="Explicit origin override")
     destination: Optional[str] = Field(None, description="Explicit destination override")
-    cabin_class: Optional[str] = Field("Economy", description="Explicit cabin class override")
-    passenger_count: Optional[int] = Field(1, description="Explicit passenger count override")
+    cabin_class: Optional[str] = Field(None, description="Explicit cabin class (not given = read from the instruction)")
+    passenger_count: Optional[int] = Field(None, description="Explicit passenger count (not given = read from the instruction)")
 
 
 class TaskInitResponse(BaseModel):
@@ -139,6 +139,17 @@ class TaskStatusResponse(BaseModel):
 # Endpoints
 # ===========================================================================
 
+def _intent_refusal(decision, status_code=422):
+    """B2: the 4xx a caller gets when the intent cannot be locked without guessing."""
+    return HTTPException(status_code=status_code, detail={
+        "error": "intent_incomplete",
+        "message": decision.message,
+        "missing": list(decision.missing),
+        "ambiguous": list(decision.ambiguous),
+        "conflicts": list(decision.conflicts),
+    })
+
+
 @router.post("/task/init", response_model=TaskInitResponse, status_code=201)
 def init_task(payload: TaskInitRequest) -> TaskInitResponse:
     """
@@ -148,16 +159,28 @@ def init_task(payload: TaskInitRequest) -> TaskInitResponse:
     """
     task_id = payload.task_id or str(uuid.uuid4())
 
-    # If explicit origin and destination are not provided, parse via task_parser
+    # B2: the locked intent must be given or stated, never guessed.
+    from backend.session_controller.intent_gate import resolve_flight_intent
+    decision = resolve_flight_intent(payload.instruction, {
+        "origin": payload.origin,
+        "destination": payload.destination,
+        "cabin_class": payload.cabin_class,
+        "passenger_count": payload.passenger_count,
+    })
+    if not decision.ok:
+        raise _intent_refusal(decision)
+
     if not (payload.origin and payload.destination):
-        parsed = parse_task(payload.instruction)
+        # read from the instruction; date, e-mail and add-on policy still come from the task parser
+        parsed = {**parse_task(payload.instruction), **decision.intent}
+        parsed["passengers"] = parsed["passenger_count"]
         intent = TrustedIntent.from_parsed(parsed)
     else:
         intent = TrustedIntent(
             origin=payload.origin.strip(),
             destination=payload.destination.strip(),
-            cabin_class=(payload.cabin_class or "Economy").strip(),
-            passenger_count=payload.passenger_count or 1,
+            cabin_class=(payload.cabin_class or decision.intent["cabin_class"]).strip(),
+            passenger_count=payload.passenger_count or decision.intent["passenger_count"],
         )
 
     # Callback to push live decision payloads to connected WebSockets (NFR3, FR22)
@@ -211,7 +234,13 @@ def verify_action(
         row = conn.execute("SELECT * FROM tasks WHERE task_id=?", (payload.task_id,)).fetchone()
         conn.close()
         if row:
-            parsed = parse_task(row["instruction"] or "")
+            # B2: rebuild only from what the user actually stated; otherwise refuse
+            from backend.session_controller.intent_gate import resolve_flight_intent
+            _rebuilt = resolve_flight_intent(row["instruction"] or "")
+            if not _rebuilt.ok:
+                raise _intent_refusal(_rebuilt, status_code=409)
+            parsed = {**parse_task(row["instruction"] or ""), **_rebuilt.intent}
+            parsed["passengers"] = parsed["passenger_count"]
             intent = TrustedIntent.from_parsed(parsed)
             gate = ContextGuardGate(trusted_intent=intent, task_id=payload.task_id)
             register_gate(payload.task_id, gate)

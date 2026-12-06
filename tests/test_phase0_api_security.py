@@ -159,6 +159,8 @@ class TestGateAuthentication:
                 "instruction": "Book economy Chennai to Delhi",
                 "origin": "Chennai",
                 "destination": "Delhi",
+                "cabin_class": "Economy",
+                "passenger_count": 1,
             })
             assert init_resp.status_code == 201
             task_id = init_resp.json()["task_id"]
