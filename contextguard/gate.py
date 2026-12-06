@@ -688,7 +688,9 @@ class ContextGuardGate:
             # Check 0: Action type allowlist from policy pack (raise-only)
             if self.policy_pack and hasattr(self.policy_pack, "allowed_action_types") and self.policy_pack.allowed_action_types:
                 allowed = [t.upper() for t in self.policy_pack.allowed_action_types]
-                if action.action_type.upper() not in allowed:
+                # FILL / INPUT are the same kind of action as TYPE (see contextguard/action_types.py)
+                from contextguard.action_types import action_type_allowed as _action_type_allowed
+                if not _action_type_allowed(action.action_type, allowed):
                     session.step += 1
                     self._step += 1
                     result = GateResult(

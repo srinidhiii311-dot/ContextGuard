@@ -496,7 +496,8 @@ async function launchAgentSession() {
   const instruction = document.getElementById('instruction-input').value.trim();
   const origin = document.getElementById('struct-origin').value.trim();
   const destination = document.getElementById('struct-destination').value.trim();
-  const passengers = parseInt(document.getElementById('struct-passengers').value) || 1;
+  const passengersRaw = parseInt(document.getElementById('struct-passengers').value);
+  const passengers = Number.isNaN(passengersRaw) ? null : passengersRaw;  // never invent a count
   const cabin_class = document.getElementById('struct-cabin').value;
   const scenario = document.getElementById('scenario-select').value;
   const speed = parseFloat(document.getElementById('speed-select').value) || 1.8;
@@ -525,6 +526,19 @@ async function launchAgentSession() {
       })
     });
     const data = await res.json();
+    if (!res.ok) {
+      // the server refused to start: say what is missing instead of failing on a missing session id
+      const d = data && data.detail;
+      const msg = (d && d.message) ? d.message
+                : (typeof d === 'string' ? d : 'The request was rejected. Check the instruction and the form fields.');
+      btn.disabled = false;
+      btn.innerHTML = '<span>&#9654; Run Web Agent</span>';
+      statusDot.style.background = '#f59e0b';
+      statusDot.style.boxShadow = '0 0 10px #f59e0b';
+      statusText.textContent = 'Not started: the task is incomplete';
+      statusSub.textContent = msg;
+      return;
+    }
     _currentSessionId = data.session_id;
 
     statusDot.style.background = '#10b981';
