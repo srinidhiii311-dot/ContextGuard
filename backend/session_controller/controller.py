@@ -17,6 +17,7 @@ from typing import Any, Dict, Optional
 from backend.attack_injector.injector import attack_injector
 from backend.browser_agent.agent import BrowserAgent
 from backend.db.models import SessionControllerDAO
+from backend.session_controller.intent_gate import IntentClarificationNeeded, resolve_flight_intent
 from backend.session_controller.intent_parser import parse_natural_language_intent
 from shared.schemas.schemas import SessionCreateRequest, SessionCreateResponse, TrustedIntent
 
@@ -32,14 +33,23 @@ class SessionController:
         Creates session, arms testbed injector, and starts agent loop in background.
         ContextGuard never receives payload.test_case_id.
         """
-        # 1. Parse & lock trusted intent
-        defaults = {
-            "origin": payload.origin,
-            "destination": payload.destination,
-            "cabin_class": payload.cabin_class,
-            "passenger_count": payload.passenger_count,
-            "date": payload.date,
-        }
+        # 1. Decide whether the intent is fully known. A session never starts on a guessed value:
+        #    all four fields come from the form or from the user's own words, otherwise we ask.
+        decision = resolve_flight_intent(
+            payload.instruction,
+            {
+                "origin": payload.origin,
+                "destination": payload.destination,
+                "cabin_class": payload.cabin_class,
+                "passenger_count": payload.passenger_count,
+            },
+        )
+        if not decision.ok:
+            raise IntentClarificationNeeded(decision)
+
+        # 1b. Parse & lock trusted intent (the four fields are already decided; nothing is defaulted)
+        defaults = dict(decision.intent)
+        defaults["date"] = payload.date
         intent = parse_natural_language_intent(payload.instruction, defaults=defaults)
 
         # 2. Create session record in DB (ground truth test_case_id stored for offline reporting only)

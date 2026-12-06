@@ -18,6 +18,7 @@ from backend.browser_agent.agent import resolve_pause
 from backend.db.models import ContextGuardDAO, OperatorActionDAO, SessionControllerDAO
 from backend.events.bus import event_bus
 from backend.session_controller.controller import session_controller
+from backend.session_controller.intent_gate import IntentClarificationNeeded
 from shared.schemas.schemas import SessionCreateRequest, SessionCreateResponse
 
 router = APIRouter(prefix="/api/sessions", tags=["Sessions"])
@@ -31,7 +32,11 @@ class PauseResolutionRequest(BaseModel):
 @router.post("", response_model=SessionCreateResponse, status_code=201)
 def create_session_endpoint(payload: SessionCreateRequest) -> SessionCreateResponse:
     """Launches an autonomous agent session with locked intent and isolated testbed."""
-    return session_controller.launch_session(payload)
+    try:
+        return session_controller.launch_session(payload)
+    except IntentClarificationNeeded as exc:
+        # 422: nothing was started. The body says what the user has to tell us.
+        raise HTTPException(status_code=422, detail=exc.to_detail())
 
 
 @router.get("/{session_id}")

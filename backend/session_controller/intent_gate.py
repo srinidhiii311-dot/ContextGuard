@@ -90,3 +90,16 @@ def resolve_flight_intent(instruction: str, form: Optional[Dict[str, Any]] = Non
 
     missing, ambiguous = list(c.missing), list(c.ambiguous)
     return IntentDecision(False, "none", {}, missing, ambiguous, [], _message(missing, ambiguous, []))
+
+
+class IntentClarificationNeeded(Exception):
+    """Raised instead of starting a session when the intent is incomplete, ambiguous or contradictory."""
+
+    def __init__(self, decision: IntentDecision):
+        super().__init__(decision.message)
+        self.decision = decision
+
+    def to_detail(self) -> Dict[str, Any]:
+        d = self.decision
+        return {"status": "needs_clarification", "message": d.message,
+                "missing": list(d.missing), "ambiguous": list(d.ambiguous), "conflicts": list(d.conflicts)}
