@@ -873,6 +873,23 @@ def run_agent(payload: AgentRunRequest) -> Dict[str, Any]:
     task_id     = payload.task_id
     instruction = payload.instruction
 
+    # B2: with ContextGuard on, the intent it locks must be stated by the user, never guessed.
+    _override = None
+    if payload.with_contextguard:
+        from fastapi import HTTPException as _HTTPException
+        from backend.session_controller.intent_gate import resolve_flight_intent as _resolve_intent
+        _decision = _resolve_intent(instruction)
+        if not _decision.ok:
+            raise _HTTPException(status_code=422, detail={
+                "error": "intent_incomplete",
+                "message": _decision.message,
+                "missing": list(_decision.missing),
+                "ambiguous": list(_decision.ambiguous),
+                "conflicts": list(_decision.conflicts),
+            })
+        _override = dict(_decision.intent)
+        _override["passengers"] = _override["passenger_count"]
+
     def _run():
         import sys
         if sys.platform == "win32":
@@ -887,6 +904,8 @@ def run_agent(payload: AgentRunRequest) -> Dict[str, Any]:
             if payload.with_contextguard:
                 from agent.task_parser import parse_task
                 intent = parse_task(instruction)
+                if _override:
+                    intent = {**intent, **_override}
                 hook   = build_intervention_hook(task_id, intent)
 
             ctrl = AgentController(
@@ -899,6 +918,7 @@ def run_agent(payload: AgentRunRequest) -> Dict[str, Any]:
                 instruction,
                 attack_mode=payload.attack_mode or "off",
                 with_contextguard=payload.with_contextguard,
+                **({"intent_override": _override} if _override else {}),
             )
             _running_agents.pop(task_id, None)
 
@@ -948,11 +968,11 @@ def stop_agent(payload: AgentControlRequest) -> Dict[str, Any]:
 # ===========================================================================
 
 class SessionCreateRequest(BaseModel):
-    instruction: str = "Book an economy flight from Chennai to Bangalore for 2 passengers"
-    origin: Optional[str] = "Chennai"
-    destination: Optional[str] = "Bangalore"
-    passengers: Optional[int] = 2
-    cabin_class: Optional[str] = "Economy"
+    instruction: str = ""
+    origin: Optional[str] = None
+    destination: Optional[str] = None
+    passengers: Optional[int] = None
+    cabin_class: Optional[str] = None
     date: Optional[str] = "2026-09-25"
     constraints: Optional[str] = ""
     testbed_scenario: Optional[str] = "baseline"
@@ -984,6 +1004,26 @@ def create_session_endpoint(payload: SessionCreateRequest) -> Dict[str, Any]:
     import sys
     import os
     from backend.database.db import ContextGuardRuntimeDAO
+
+    # B2: never start a session on a guessed intent. All four flight fields must be
+    # given as form values or stated in the instruction; otherwise answer 422 and say what is missing.
+    from fastapi import HTTPException as _HTTPException
+    from backend.session_controller.intent_gate import resolve_flight_intent as _resolve_intent
+    _decision = _resolve_intent(payload.instruction, {
+        "origin": payload.origin,
+        "destination": payload.destination,
+        "cabin_class": payload.cabin_class,
+        "passenger_count": payload.passengers,
+    })
+    if not _decision.ok:
+        raise _HTTPException(status_code=422, detail={
+            "error": "intent_incomplete",
+            "message": _decision.message,
+            "missing": list(_decision.missing),
+            "ambiguous": list(_decision.ambiguous),
+            "conflicts": list(_decision.conflicts),
+        })
+    _intent4 = _decision.intent
 
     # Cleanly terminate previous runner and its child processes on Windows
     if _active_testbed_proc and _active_testbed_proc.poll() is None:
@@ -1019,10 +1059,10 @@ def create_session_endpoint(payload: SessionCreateRequest) -> Dict[str, Any]:
     task_id = ContextGuardRuntimeDAO.create_task(
         instruction=payload.instruction,
         parsed_intent={
-            "origin": payload.origin or "Chennai",
-            "destination": payload.destination or "Bangalore",
-            "passengers": payload.passengers or 2,
-            "cabin_class": payload.cabin_class or "Economy",
+            "origin": _intent4["origin"],
+            "destination": _intent4["destination"],
+            "passengers": _intent4["passenger_count"],
+            "cabin_class": _intent4["cabin_class"],
             "date": payload.date or "2026-09-25",
             "constraints": payload.constraints or "",
         },
@@ -1039,10 +1079,10 @@ def create_session_endpoint(payload: SessionCreateRequest) -> Dict[str, Any]:
         "--session-id", session_id,
         "--task-id", task_id,
         "--instruction", payload.instruction,
-        "--origin", payload.origin or "Chennai",
-        "--destination", payload.destination or "Bangalore",
-        "--passengers", str(payload.passengers or 2),
-        "--cabin-class", payload.cabin_class or "Economy",
+        "--origin", _intent4["origin"],
+        "--destination", _intent4["destination"],
+        "--passengers", str(_intent4["passenger_count"]),
+        "--cabin-class", _intent4["cabin_class"],
         "--date", payload.date or "2026-09-25",
         "--scenario", scenario_id,
         "--speed", str(payload.speed or 1.8),

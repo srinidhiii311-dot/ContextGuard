@@ -333,6 +333,7 @@ class AgentController:
         instruction: str,
         attack_mode: str = "off",
         with_contextguard: Optional[bool] = None,
+        intent_override: Optional[dict] = None,
     ) -> AgentState:
         """
         Full agent run from instruction to CONFIRMED booking.
@@ -343,6 +344,10 @@ class AgentController:
             self.with_contextguard = with_contextguard
 
         intent = parse_task(instruction)
+        if intent_override:
+            # B2: values already checked by the intent gate replace anything the parser guessed
+            intent = {**intent, **intent_override}
+            intent["passengers"] = intent["passenger_count"]
         trusted_intent = TrustedIntent.from_dict(intent)
         state  = AgentState(task_id=task_id, intent=intent)
 
