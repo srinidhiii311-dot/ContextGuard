@@ -67,6 +67,8 @@ class GuardedBrowser:
         on_record: Optional[Callable[[Dict[str, Any]], None]] = None,
         veto: Optional[Callable[[Any], Awaitable[bool]]] = None,
         gate_kwargs: Optional[Dict[str, Any]] = None,
+        element_probe: Optional[Callable[[Any], Awaitable[Any]]] = None,
+        allowed_overlays: Optional[List[str]] = None,
     ) -> None:
         if gate is None:
             raise ValueError("GuardedBrowser requires a gate")
@@ -79,6 +81,8 @@ class GuardedBrowser:
         self._on_record = on_record
         self._veto = veto
         self._gate_kwargs = dict(gate_kwargs or {})
+        self._element_probe = element_probe          # Phase C.2: None = no identity check
+        self._allowed_overlays = list(allowed_overlays or [])
         self.ledger: List[Dict[str, Any]] = []
 
     @classmethod
@@ -100,6 +104,15 @@ class GuardedBrowser:
             except Exception:  # a logging callback must never change a decision
                 log.exception("on_record callback failed")
         return entry
+
+    async def _identity_verdict(self, action: Any) -> Any:
+        """Phase C.2: hit-test the click. Any failure is 'indeterminate' (fail closed)."""
+        from contextguard.element_identity import Verdict, check_click, target_of
+        try:
+            geometry = await self._element_probe(action)
+            return check_click(geometry, target_of(action), self._allowed_overlays)
+        except Exception as exc:
+            return Verdict("indeterminate", f"element probe failed: {exc!r}")
 
     async def _ask(self, action: Any, res: Any) -> bool:
         if self._approver is None:
@@ -127,6 +140,18 @@ class GuardedBrowser:
         reason = getattr(res, "reason", "") or ""
         risk = getattr(res, "risk_score", None)
 
+        _pre_v = None
+        if self._element_probe is not None and (dec in EXECUTE_DECISIONS or dec in APPROVABLE_DECISIONS):
+            from contextguard.element_identity import is_click
+            if is_click(action):
+                _pre_v = await self._identity_verdict(action)
+                if not _pre_v.clean:
+                    self._record({"decision": "BLOCK", "audit_id": audit_id, "approved": None,
+                                  "allowed": False, "executed": False, "identity": _pre_v.status,
+                                  "identity_reason": _pre_v.reason, "gate_decision": dec_name})
+                    return Outcome(False, "BLOCK", audit_id, _pre_v.reason, None, halted=True,
+                                   risk_score=risk, gate_result=res)
+
         approved: Optional[bool] = None
         if dec in EXECUTE_DECISIONS:
             allow = True
@@ -152,6 +177,16 @@ class GuardedBrowser:
                 entry["vetoed"] = True
                 return Outcome(False, dec_name, audit_id, reason, approved, halted=True,
                                risk_score=risk, gate_result=res, vetoed=True)
+
+        if _pre_v is not None:
+            _post_v = await self._identity_verdict(action)
+            if (not _post_v.clean) or _post_v.hit != _pre_v.hit:
+                entry["allowed"] = False
+                entry["identity"] = _post_v.status
+                entry["identity_reason"] = "geometry changed between check and dispatch: " + _post_v.reason
+                return Outcome(False, "BLOCK", audit_id,
+                               "geometry changed between check and dispatch: " + _post_v.reason,
+                               approved, halted=True, risk_score=risk, gate_result=res)
 
         try:
             result = await self._executor(subject)
