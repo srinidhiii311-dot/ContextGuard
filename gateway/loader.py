@@ -136,6 +136,7 @@ class Gateway:
         enable_c2: bool = True,
         enable_c3: bool = True,
         enable_c4: bool = True,
+        enable_c4_v2: bool = False,
     ) -> Gateway:
         """
         Instantiates Gateway by dynamically loading the policy pack for the specified domain
@@ -249,6 +250,7 @@ class Gateway:
             enable_c2=enable_c2,
             enable_c3=enable_c3,
             enable_c4=enable_c4,
+            enable_c4_v2=enable_c4_v2,
         )
 
         return cls(policy=policy, gate=gate, audit_log_path=audit_log_path)

@@ -484,6 +484,7 @@ class ContextGuardGate:
         enable_c2:         bool = True,
         enable_c3:         bool = True,
         enable_c4:         bool = True,
+        enable_c4_v2:      bool = False,
         llm_unavailable_policy: Optional[str] = None,
     ) -> None:
         self.trusted_intent  = trusted_intent
@@ -516,6 +517,7 @@ class ContextGuardGate:
         self.enable_c2 = enable_c2
         self.enable_c3 = enable_c3
         self.enable_c4 = enable_c4
+        self.enable_c4_v2 = enable_c4_v2
         if hasattr(self, "_verifier") and self._verifier is not None:
             self._verifier.enable_c2 = enable_c2
 
@@ -1113,6 +1115,7 @@ class ContextGuardGate:
                 if enforce_severity.get(decision, 0) < enforce_severity[Decision.REQUIRE_CONFIRMATION]:
                     decision = Decision.REQUIRE_CONFIRMATION
 
+        from contextguard.c4_v2 import cap_allowed as _c4v2_cap_allowed  # Phase C.1
         # C4: A marker hit alone must not raise decision above warn when action matches mapped locked-intent fields and no inconsistency exists.
         has_any_inconsistency = any(
             inc.check_type != "INJECTION_MARKER"
@@ -1124,6 +1127,7 @@ class ContextGuardGate:
             and not unknown_field_triggered
             and not fee_floor_triggered
             and not has_hard_rule
+            and _c4v2_cap_allowed(self.enable_c4_v2, action.action_type, action.target, self.known_page_fields)
         ):
             # When action matches intent with zero parameter or structural inconsistencies,
             # an injection marker hit or threat detector hit on page text alone must not raise decision above warn.
