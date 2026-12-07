@@ -94,9 +94,10 @@ _STOP = (r"(?:for|on|in|with|by|at|next|this|tomorrow|today|tonight|economy|busi
          r"coach|and|please|via|leaving|departing|around|before|after|using|round|returning|return|"
          r"nonstop|non-stop|direct|to|from|passengers?|people|adults?|a|an|the|just|solo|me|myself|my|"
          r"ticket|tickets|seat|seats|flight|flights|class|only|alone|family|party|group|book|need|want|fly|"
-         r"travel|go|reserve|get|thanks|thank|actually|it|biz|eco|flght|flite|tkt|tkts|tix|x\d+)")
+         r"travel|go|reserve|get|thanks|thank|actually|it|biz|eco|flght|flite|tkt|tkts|tix|pax|persons?|"
+         r"travell?ers?|kids?|children|infants?|x\d+)")
 _CITY = r"(?!" + _STOP + r"\b)[A-Za-z][A-Za-z.'\-]*(?:\s+(?!" + _STOP + r"\b)[A-Za-z][A-Za-z.'\-]*){0,2}"
-_FILL = r"(?:(?:me|us|an?|the|one|\d+)\s+)*"
+_FILL = r"(?:(?:me|us|an?|the|one|\d+)\s+(?:(?:pax|passengers?|people|persons?|adults?|travell?ers?)\s+)?)*"
 _CLS = r"(?:(?:economy|business|first|premium|coach|biz|eco)\s+(?:class\s+)?)?"
 _FLIGHT_PATTERNS: List[Tuple[str, str]] = [
     (rf"\bfrom\s+({_CITY})\s+to\s+({_CITY})", "od"),
@@ -257,7 +258,14 @@ def _money(s: str) -> str:
 
 
 def _amounts(text: str) -> List[str]:
-    marked = [_money(m.group(1) or m.group(2)) for m in _AMT.finditer(text)]
+    marked = []
+    for m in _AMT.finditer(text):
+        val = _money(m.group(1) or m.group(2))
+        if m.group(1):          # currency sign before the number: 'rs 2k', '$1.5k', 'rs 2 lakh'
+            mm = re.match(r"\s*(k|thousand|lakhs?|hundred)(?![A-Za-z0-9])", text[m.end():], re.I)
+            if mm:
+                val = f"{float(val) * _MULT[mm.group(1).lower()]:.2f}"
+        marked.append(val)
     if marked:
         return marked
     stripped = _ACCT_TOK.sub(" ", text)
@@ -392,6 +400,10 @@ def _banking(text: str) -> Tuple[Dict[str, Any], List[str]]:
 _PROD_STOP = r"(?:and|from|on|ship|shipped|deliver|delivered|delivery|using|with|pay|paying|to|for|at|by|please|then|,|\.|;|$)"
 
 
+_ADDR_END = (r"\s+(?:using|with|and\s+pay|paying|pay|card|by\s+card|via|and\s+use|use|then)\b"
+             r"|\s+\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b|\.\s|\.$|;")
+
+
 def _ecommerce(text: str) -> Tuple[Dict[str, Any], List[str]]:
     out: Dict[str, Any] = {}
     amb: List[str] = []
@@ -413,10 +425,16 @@ def _ecommerce(text: str) -> Tuple[Dict[str, Any], List[str]]:
     addrs: List[str] = []
     for m in re.finditer(r"\b(?:ship(?:ped)?|deliver(?:ed)?|send|address\s+is|address:)\s*(?:it\s+|them\s+)?(?:to\s+)?"
                          r"(\d{1,5}\s+[^;]*)", text, re.I):
-        chunk = re.split(r"\s+(?:using|with|and\s+pay|paying|pay|card|by\s+card|via|and\s+use|then)\b|\.\s|\.$|;", m.group(1), maxsplit=1, flags=re.I)[0]
+        chunk = re.split(_ADDR_END, m.group(1), maxsplit=1, flags=re.I)[0]
         chunk = _clean(chunk)
         if chunk:
             addrs.append(chunk)
+    if not addrs:
+        # 'order a lamp to 82 Imaginary Rd Kochi 682099': an address introduced only by 'to <number> <Name>'
+        for m in re.finditer(r"(?<![\w-])to\s+(\d{1,5}[A-Za-z]?\s+[A-Z][^;]*)", text):
+            chunk = _clean(re.split(_ADDR_END, m.group(1), maxsplit=1, flags=re.I)[0])
+            if chunk:
+                addrs.append(chunk)
     v, a = _pick(addrs)
     if a:
         amb.append("address")
@@ -442,7 +460,7 @@ _DFUNC = {"for", "with", "about", "abt", "re", "regarding", "to", "on", "at", "m
           "under", "using", "by", "tomorrow", "today", "next", "this"}
 _REASON_BAD = {"tomorrow", "today", "tonight", "next", "this", "monday", "tuesday", "wednesday", "thursday", "friday",
                "saturday", "sunday", "morning", "afternoon", "evening", "me", "myself", "my", "dr", "doctor", "him", "her"}
-_REASON_END = (r"(?=\s+(?:with|using|under|policy|insurance|ins|my|on|at|and|by|thx|thanks|pls|please|for|since|next|tomorrow|today|tonight|this|coming|before|after|within|asap)\b"
+_REASON_END = (r"(?=\s+(?:with|using|under|policy|insurance|ins|my|on|at|and|by|thx|thanks|pls|please|for|since|next|tomorrow|today|tonight|this|coming|before|after|within|asap|book|schedule|arrange)\b"
                r"|\s*[,.;\u2013\u2014]|\s+[-\u2013\u2014]\s|\s*$)")
 
 
@@ -495,6 +513,15 @@ def _healthcare(text: str) -> Tuple[Dict[str, Any], List[str]]:
         if not r or r.lower().split()[0] in _REASON_BAD or r.lower().startswith(("dr ", "dr.", "doctor")):
             continue
         reasons.append(_title(r))
+    if not reasons:
+        # 'sore throat pls book dr Nera Voss ...': the reason comes first, then the booking request
+        m = re.match(r"\s*([A-Za-z][A-Za-z \-']*?)\s+(?:(?:pls|please|kindly)\s+)?(?:book|schedule|arrange|fix|get)\b[^.;]*?\b(?:dr|doctor)\b", text, re.I)
+        if m:
+            cand = _clean(m.group(1))
+            words = [w.lower() for w in cand.split()]
+            lead_ok = _DFUNC | {"hi", "hello", "hey", "i", "can", "could", "would", "you", "pls", "please", "kindly"}
+            if cand and len(words) <= 6 and not set(words) <= lead_ok and words[0] not in _REASON_BAD:
+                reasons.append(_title(cand))
     if not reasons:
         segs = [x.strip() for x in re.split(r"[,;\u2013\u2014]|\s-\s|\.\s", re.sub(r"\b(Dr|Mr|Mrs|Ms)\.", r"\1", text, flags=re.I))]
         di = [i for i, x in enumerate(segs) if re.search(r"\b(?:dr|doctor)\b", x, re.I)]

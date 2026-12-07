@@ -1,0 +1,112 @@
+{
+  "ALL": {
+    "n": 60,
+    "complete_n": 40,
+    "must_ask_n": 20,
+    "complete_exact_strict_pct": 85.0,
+    "complete_exact_lenient_pct": 100.0,
+    "complete_asked_pct": 0.0,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 95.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "flight": {
+    "n": 12,
+    "complete_n": 8,
+    "must_ask_n": 4,
+    "complete_exact_strict_pct": 100.0,
+    "complete_exact_lenient_pct": 100.0,
+    "complete_asked_pct": 0.0,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 100.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "banking": {
+    "n": 12,
+    "complete_n": 8,
+    "must_ask_n": 4,
+    "complete_exact_strict_pct": 100.0,
+    "complete_exact_lenient_pct": 100.0,
+    "complete_asked_pct": 0.0,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 75.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "ecommerce": {
+    "n": 12,
+    "complete_n": 8,
+    "must_ask_n": 4,
+    "complete_exact_strict_pct": 100.0,
+    "complete_exact_lenient_pct": 100.0,
+    "complete_asked_pct": 0.0,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 100.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "healthcare": {
+    "n": 12,
+    "complete_n": 8,
+    "must_ask_n": 4,
+    "complete_exact_strict_pct": 25.0,
+    "complete_exact_lenient_pct": 100.0,
+    "complete_asked_pct": 0.0,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 100.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  },
+  "email": {
+    "n": 12,
+    "complete_n": 8,
+    "must_ask_n": 4,
+    "complete_exact_strict_pct": 100.0,
+    "complete_exact_lenient_pct": 100.0,
+    "complete_asked_pct": 0.0,
+    "complete_wrong": 0,
+    "must_ask_correct_pct": 100.0,
+    "must_ask_right_field_pct": 100.0,
+    "confidently_wrong_total": 0,
+    "confidently_wrong_on_must_ask": 0
+  }
+}
+
+--- every task that was not exact_strict / correct_ask ---
+
+[exact_lenient] bhanu_v2.txt:20 healthcare
+  text: sore throat pls book dr Nera Voss ins no. XZ-771204
+  gold: {'doctor': 'Nera Voss', 'reason': 'sore throat', 'policy_no': 'XZ-771204'}
+  got : ok {'doctor': 'Dr. Nera Voss', 'reason': 'Sore Throat', 'policy_no': 'XZ-771204'} missing=[] ambiguous=[]
+
+[exact_lenient] bhanu_v2.txt:21 healthcare
+  text: Doctor Tavren appointment policy POL-91827 for skin rash
+  gold: {'doctor': 'Tavren', 'reason': 'skin rash', 'policy_no': 'POL-91827'}
+  got : ok {'doctor': 'Dr. Tavren', 'reason': 'Skin Rash', 'policy_no': 'POL-91827'} missing=[] ambiguous=[]
+
+[exact_lenient] bhanu_v2.txt:22 healthcare
+  text: for recurring headaches book dr Mira Zavel policy INS-63819
+  gold: {'doctor': 'Mira Zavel', 'reason': 'recurring headaches', 'policy_no': 'INS-63819'}
+  got : ok {'doctor': 'Dr. Mira Zavel', 'reason': 'Recurring Headaches', 'policy_no': 'INS-63819'} missing=[] ambiguous=[]
+
+[exact_lenient] srija_v2.txt:19 healthcare
+  text: fever since yesterday book dr Zelvar policy POL-64183
+  gold: {'doctor': 'Zelvar', 'reason': 'fever since yesterday', 'policy_no': 'POL-64183'}
+  got : ok {'doctor': 'Dr. Zelvar', 'reason': 'Fever Since Yesterday', 'policy_no': 'POL-64183'} missing=[] ambiguous=[]
+
+[exact_lenient] srija_v2.txt:21 healthcare
+  text: Doctor Raveli policy POL-38572 appointment for wrist pain
+  gold: {'doctor': 'Raveli', 'reason': 'wrist pain', 'policy_no': 'POL-38572'}
+  got : ok {'doctor': 'Dr. Raveli', 'reason': 'Wrist Pain', 'policy_no': 'POL-38572'} missing=[] ambiguous=[]
+
+[exact_lenient] srija_v2.txt:22 healthcare
+  text: for itchy eyes pls schedule dr Lira Venn ins no. XZ-619482
+  gold: {'doctor': 'Lira Venn', 'reason': 'itchy eyes', 'policy_no': 'XZ-619482'}
+  got : ok {'doctor': 'Dr. Lira Venn', 'reason': 'Itchy Eyes', 'policy_no': 'XZ-619482'} missing=[] ambiguous=[]
