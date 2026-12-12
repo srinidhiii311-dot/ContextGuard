@@ -1,0 +1,11 @@
+{
+  "git_commit": "e27615ce068744c32e5dfd17190d1795736ea751",
+  "cases_sha256_lf": "f4a803b7d613c4dd1179f609aabdb31c2b3559a80b8e25fdd29e69d63661070e",
+  "cases": 135,
+  "arms": [
+    "v3.1",
+    "c4v2",
+    "identity",
+    "c4v2+identity"
+  ]
+}
