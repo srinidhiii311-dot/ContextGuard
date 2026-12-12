@@ -30,6 +30,7 @@ from contextguard.state_collector import BrowserState, StateCollector
 from contextguard.task_context import TrustedTaskContext
 from contextguard.gate import Decision
 from contextguard.guarded_browser import GuardedBrowser
+from agent.element_probe import playwright_probe
 
 try:
     from playwright.async_api import Browser, BrowserContext, Page, async_playwright
@@ -360,7 +361,9 @@ class AutonomousWebAgent:
         speed: float = 1.5,
         slow_mo: int = 250,
         headless: bool = False,
+        element_identity: bool = False,
     ) -> None:
+        self.element_identity = element_identity
         self.session_id = session_id
         self.task_context = task_context
         self.base_url = base_url
@@ -493,7 +496,9 @@ class AutonomousWebAgent:
 
             self.running = True
             step = 0
-            guarded = GuardedBrowser(self._gate, executor=self._guarded_exec, approver=None)
+            probe = playwright_probe(page) if self.element_identity else None
+            guarded = GuardedBrowser(self._gate, executor=self._guarded_exec, approver=None,
+                                     element_probe=probe)
 
             while self.running and step < max_steps:
                 step += 1
