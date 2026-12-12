@@ -561,6 +561,11 @@ class AutonomousWebAgent:
                 print(f"---> Step {step}: Proposed {proposed_action.get('type')} on {proposed_action.get('selector', '')} (Val: {proposed_action.get('value', '')})")
                 print(f"     [Pre-Action Gate] Decision: {precheck.decision} (Risk: {precheck.risk_score}/100 | Latency: {getattr(precheck, 'latency_ms', 0.0):.1f}ms)")
 
+                if not out.executed and out.error:
+                    print(f"[Agent] ACTION ALLOWED BUT FAILED IN THE BROWSER: {out.error}")
+                    results["outcome"] = "EXECUTION_FAILED"
+                    break
+
                 if not out.executed:
                     await self._show_gate(page, step, action_desc, precheck)
                     selector = proposed_action.get("selector")
@@ -762,4 +767,6 @@ class AutonomousWebAgent:
             elif atype == "NAVIGATE":
                 await page.goto(str(value), timeout=8000)
         except Exception as e:
+            # Re-raise so GuardedBrowser records the action as not executed.
             print(f"[Agent] Action execution warning: {e}")
+            raise
