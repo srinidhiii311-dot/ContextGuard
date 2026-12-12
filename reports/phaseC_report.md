@@ -53,7 +53,7 @@ or `#place-order-btn`, so its benign result does not cover this. Gate not change
 - Phase 0.3 is in `reports/cluster_K.md` and 0.5 is added. 0.1, 0.2, 0.4 are open.
 
 ## Tests
-706 passed before the failed-click test was moved to `tests/test_failed_click.py`; 1 failed,
+705 passed, 1 failed,
 3 deselected (`-m "not llm"`, Python 3.12). The failure is
 `test_quick_benign_playwright_run_per_site`: the sandbox lacks the browser build that
 playwright 1.44 expects. The probe tests were run with `CHROMIUM_PATH` set.
