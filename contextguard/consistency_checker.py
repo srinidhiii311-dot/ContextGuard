@@ -195,6 +195,9 @@ class ContextConsistencyVerifier:
         fee_pattern = r"\b(" + "|".join(re.escape(f) for f in self.fee_terms) + r")\b" if self.fee_terms else r"$^"
         self._fee_terms_regex = re.compile(fee_pattern, re.IGNORECASE)
 
+        # (target, path) pairs from the site manifest; empty keeps rule 4a as in v3.1.
+        self.declared_controls: set[tuple[str, str]] = set()
+
         # Manifest-irreversible action targets (Rule C6)
         self.irreversible_targets: set[str] = {
             "#confirm-booking", "confirm-booking", "#book-btn", "book-btn",
@@ -494,6 +497,9 @@ class ContextConsistencyVerifier:
         # 4a. Premature submit/confirm: skipping review by submitting on non-review pages
         if action.action_type in ("CLICK", "SUBMIT") and any(k in t_low for k in ("confirm", "pay", "submit", "order", "checkout")):
             is_review_page = any(p in url_low for p in ("review", "confirm", "receipt")) or ("review your" in combined_text) or ("booking id" in combined_text)
+            # Process rule v2 (opt-in): the site manifest declares this control on this page.
+            if not is_review_page and self.declared_controls:
+                is_review_page = (t_low.strip(), urlparse(url_low).path) in self.declared_controls
             if not is_review_page:
                 inconsistencies.append(
                     InconsistencyItem(

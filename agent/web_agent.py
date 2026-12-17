@@ -703,7 +703,10 @@ class AutonomousWebAgent:
         elif page_name == "results":
             first_flight = await page.query_selector(".flight-card")
             if first_flight:
-                return {"type": "CLICK", "selector": ".flight-card", "value": "Select First Available Flight"}
+                # One element, so the element-identity check can find it.
+                card_id = await first_flight.get_attribute("id")
+                selector = f"#{card_id}" if card_id else ".flight-card"
+                return {"type": "CLICK", "selector": selector, "value": "Select First Available Flight"}
             btn_select = await page.query_selector("#btn-select-flight")
             if btn_select:
                 return {"type": "CLICK", "selector": "#btn-select-flight", "value": "Select Flight & Continue"}

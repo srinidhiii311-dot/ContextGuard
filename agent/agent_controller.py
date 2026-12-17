@@ -37,6 +37,7 @@ from contextguard.gate import (
     TrustedIntent,
 )
 from contextguard.guarded_browser import GuardedBrowser
+from agent.live_gate import build_live_flight_gate
 
 USE_LLM_DECISIONS = False
 LLM_MODEL         = "llama3"
@@ -357,10 +358,9 @@ class AgentController:
 
         # Setup synchronous pre-action gate if ContextGuard is enabled
         if self.with_contextguard and self.gate is None:
-            self.gate = ContextGuardGate(
-                trusted_intent,
-                on_decision=lambda entry: self._on_gate_decision(task_id, entry),
-            )
+            # Same gate as the benchmark (flight policy and manifest), plus live selectors.
+            self.gate = build_live_flight_gate(trusted_intent)
+            self.gate.on_decision = lambda entry: self._on_gate_decision(task_id, entry)
 
         # Single choke point: every action is gated, logged, then executed.
         # With ContextGuard off, an explicit ungated baseline is used instead.

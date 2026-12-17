@@ -137,6 +137,7 @@ class Gateway:
         enable_c3: bool = True,
         enable_c4: bool = True,
         enable_c4_v2: bool = False,
+        enable_process_v2: bool = False,
     ) -> Gateway:
         """
         Instantiates Gateway by dynamically loading the policy pack for the specified domain
@@ -159,6 +160,13 @@ class Gateway:
             if bare not in allowed_hosts:
                 allowed_hosts.append(bare)
         verifier.trusted_hosts = allowed_hosts
+        if enable_process_v2 and manifest:
+            # "/" is a landing page, never a submit step (the flight manifest lists all there).
+            verifier.declared_controls = {
+                (str(a.target).strip().lower(), str(a.page).strip().lower())
+                for a in manifest.allowed_actions
+                if a.target != "*" and getattr(a, "page", None) not in (None, "", "/", "*")
+            }
 
         # 2. Configure protected field mappings from sensitive actions and manifest
         protected_mappings: Dict[str, Dict[str, Any]] = {}

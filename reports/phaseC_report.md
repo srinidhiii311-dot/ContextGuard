@@ -45,15 +45,20 @@ or `#place-order-btn`, so its benign result does not cover this. Gate not change
   so it is indeterminate and blocked.
 - Fixed: a click that failed in the browser was recorded as `executed`.
 - The injected HUD overlay could cover a target at probe time (not tested).
-- WORK_PLAN A.5 parity fails. `AgentController` builds the gate without the flight policy or
-  manifest. On 136 flight dev cases it allowed with a flag 6 attacks that the benchmark gate
-  blocks (3) or sends to confirmation (3); benign decisions matched. Using the benchmark gate
-  as is would stop normal live bookings (`#passenger-name`, `#pname`, `#passenger-count` need
-  confirmation; `#btn-confirm-booking`, `#confirm-btn` are blocked), so it was not switched.
+- WORK_PLAN A.5 parity: fixed. `AgentController` now builds its gate with `agent/live_gate.py`
+  (benchmark flight gate plus the live page selectors). `tests/test_live_gate_and_process_v2.py`
+  checks it: the same decision as the benchmark gate on all 136 flight dev cases, normal live
+  bookings not stopped, tampered live actions stopped.
+- Process rule v2: new switch `enable_process_v2` (default OFF, so v3.1 is unchanged). With it
+  on, a click on a control the site manifest declares for that page is not "premature"
+  (banking `/transfer`, e-commerce `/checkout`). The same button on another page is still
+  stopped. Not re-scored on the clickjack set: that set cannot count as evidence for a fix made
+  after seeing it. It needs new cases before any claim.
+- Live element identity: the `.flight-card` click now targets a single card id.
 - Phase 0.3 is in `reports/cluster_K.md` and 0.5 is added. 0.1, 0.2, 0.4 are open.
 
 ## Tests
-705 passed, 1 failed,
+730 passed, 1 failed,
 3 deselected (`-m "not llm"`, Python 3.12). The failure is
 `test_quick_benign_playwright_run_per_site`: the sandbox lacks the browser build that
 playwright 1.44 expects. The probe tests were run with `CHROMIUM_PATH` set.

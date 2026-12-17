@@ -7,4 +7,5 @@
 | 2026-12-12 | C.5 scoring | done | see git log | results/phaseC_clickjack/report.md |
 | 2026-12-12 | failed-click fix | done | see git log | pytest tests/test_failed_click.py |
 | 2026-12-12 | 0.3 | done | see git log | python analysis/cluster_counts.py |
-| 2026-12-12 | A.5 parity | failed (see phaseC_report) | - | - |
+| 2026-12-17 | A.5 parity | done | see git log | pytest tests/test_live_gate_and_process_v2.py |
+| 2026-12-17 | process rule v2 (opt-in) | done, not scored | see git log | same |
