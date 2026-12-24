@@ -14,6 +14,7 @@ Features:
 from __future__ import annotations
 
 import atexit
+import logging
 from dataclasses import dataclass
 import hashlib
 import hmac
@@ -26,6 +27,9 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
+from contextguard.anchor_store import make_record, store_from_env, verify_against_store
+
+log = logging.getLogger(__name__)
 GENESIS = "0" * 64
 DEFAULT_ANCHOR_FILE = Path("audit_anchor.jsonl")
 DEFAULT_JSONL_AUDIT_LOG = Path("runs/audit_log.jsonl")
@@ -62,6 +66,19 @@ def get_intent_hmac_secret() -> bytes:
             "GATEWAY_INTENT_KEY (or AUDIT_HMAC_SECRET) must be set in the process environment "
             "(at least 16 characters). Missing or weak gateway secret stops the gateway."
         )
+    return s.encode("utf-8")
+
+
+def get_audit_hmac_secret() -> bytes:
+    """Key for audit anchors. AUDIT_SIGNING_KEY keeps it apart from the intent
+    key; without it the intent key is used, as before."""
+    s = os.getenv("AUDIT_SIGNING_KEY", "").strip()
+    if not s:
+        return get_intent_hmac_secret()
+    if len(s) < 16:
+        raise RuntimeError("AUDIT_SIGNING_KEY must be at least 16 characters")
+    if s == (os.getenv("GATEWAY_INTENT_KEY") or os.getenv("INTENT_HMAC_KEY") or "").strip():
+        raise RuntimeError("AUDIT_SIGNING_KEY must differ from the intent key")
     return s.encode("utf-8")
 
 
@@ -163,6 +180,7 @@ class JsonlAuditLog:
         batch_size: int = 50,
         flush_interval: float = 0.20,
         anchor_every_n: int = 50,
+        anchor_store: Optional[Any] = None,
     ) -> None:
         effective_path = log_path if log_path is not None else (os.getenv("GATEWAY_AUDIT_LOG_PATH") or DEFAULT_JSONL_AUDIT_LOG)
         self.log_path = Path(effective_path).resolve()
@@ -172,6 +190,8 @@ class JsonlAuditLog:
         self.flush_interval = flush_interval
         self.anchor_every_n = anchor_every_n
         self._entries_since_anchor = 0
+        self.store = anchor_store if anchor_store is not None else store_from_env()
+        self.store_failures = 0
         self._lock = threading.Lock()
         self._head_hash: Optional[str] = None
         self._entry_count: int = 0
@@ -225,7 +245,7 @@ class JsonlAuditLog:
                 self._entry_count = 0
 
     def _write_anchor_locked(self, target_anchor: Path, secret: Optional[bytes] = None) -> Dict[str, Any]:
-        sec = secret or get_intent_hmac_secret()
+        sec = secret or get_audit_hmac_secret()
         head_h = self._head_hash or GENESIS
         count = self._entry_count
         ts = time.time()
@@ -279,6 +299,16 @@ class JsonlAuditLog:
                     db_op()
                 except Exception:
                     pass
+
+        # Publish to the external store what is now durably on disk
+        if self.store is not None and buffer:
+            last = buffer[-1][0]
+            try:
+                self.store.append(make_record(get_audit_hmac_secret(), self.log_path.stem,
+                                              last["entry_hash"], last["index"] + 1))
+            except Exception:
+                self.store_failures += 1
+                log.warning("external anchor publication failed", exc_info=True)
 
         # Anchor write at flush and every N entries
         with self._lock:
@@ -435,6 +465,8 @@ def verify_audit_log(
     path: Union[str, Path],
     anchor_path: Optional[Union[str, Path]] = None,
     secret: Optional[bytes] = None,
+    require_anchor: bool = True,
+    anchor_store: Optional[Any] = None,
 ) -> AuditVerifyResult:
     """
     Verifies the cryptographic integrity of an append-only JSONL audit log.
@@ -524,7 +556,7 @@ def verify_audit_log(
                 )
 
             try:
-                sec = secret or get_intent_hmac_secret()
+                sec = secret or get_audit_hmac_secret()
             except Exception as e:
                 return AuditVerifyResult(
                     False,
@@ -563,7 +595,21 @@ def verify_audit_log(
                     reason=f"Audit chain head mismatch at anchor point: expected '{anc_head}', got '{prev_expected}'"
                 )
 
-    return AuditVerifyResult(True, checked_count=checked, broken_index=None, reason="Audit log integrity verified (externally anchored)")
+    anchored = anc_file.exists() and anc_file.stat().st_size > 0
+    if require_anchor and not anchored:
+        return AuditVerifyResult(False, checked_count=checked, broken_index=checked,
+                                 reason="Anchor file missing or empty for a non-empty audit log")
+
+    anchor_store = anchor_store if anchor_store is not None else store_from_env()
+    if anchor_store is not None:
+        ok, why = verify_against_store(p, anchor_store, secret or get_audit_hmac_secret())
+        if not ok:
+            return AuditVerifyResult(False, checked_count=checked, broken_index=checked, reason=why)
+
+    how = "externally anchored" if anchor_store is not None else (
+        "local anchor only" if anchored else "chain only, no anchor")
+    return AuditVerifyResult(True, checked_count=checked, broken_index=None,
+                             reason=f"Audit log integrity verified ({how})")
 
 
 # --- Legacy SQLite-based AuditLog (preserved for existing test backwards compatibility) ---

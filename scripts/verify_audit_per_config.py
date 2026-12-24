@@ -54,7 +54,7 @@ def verify_one(log_path: Path, root: Path):
     anchor_exists = anchor_path.is_file()
 
     try:
-        result = verify_audit_log(log_path)
+        result = verify_audit_log(log_path, require_anchor=False)  # reported as UNANCHORED below
     except Exception as exc:  # noqa: BLE001
         return config, "ERROR", 0, f"{exc} {SECRET_HINT}"
 
