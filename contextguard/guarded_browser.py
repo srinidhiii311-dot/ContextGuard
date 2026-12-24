@@ -69,6 +69,7 @@ class GuardedBrowser:
         gate_kwargs: Optional[Dict[str, Any]] = None,
         element_probe: Optional[Callable[[Any], Awaitable[Any]]] = None,
         allowed_overlays: Optional[List[str]] = None,
+        form_probe: Optional[Callable[[Any], Awaitable[Any]]] = None,
     ) -> None:
         if gate is None:
             raise ValueError("GuardedBrowser requires a gate")
@@ -83,6 +84,7 @@ class GuardedBrowser:
         self._gate_kwargs = dict(gate_kwargs or {})
         self._element_probe = element_probe          # Phase C.2: None = no identity check
         self._allowed_overlays = list(allowed_overlays or [])
+        self._form_probe = form_probe                # None = no dispatch-time form check
         self.ledger: List[Dict[str, Any]] = []
 
     @classmethod
@@ -113,6 +115,15 @@ class GuardedBrowser:
             return check_click(geometry, target_of(action), self._allowed_overlays)
         except Exception as exc:
             return Verdict("indeterminate", f"element probe failed: {exc!r}")
+
+    async def _read_form(self, action: Any) -> Any:
+        """(snapshot, problems). A probe or check failure is a problem (fail closed)."""
+        from contextguard.dispatch_check import form_violations
+        try:
+            snap = await self._form_probe(action)
+            return snap, form_violations(self._gate, snap, getattr(action, "page_url", "") or "")
+        except Exception as exc:
+            return None, [f"form check failed: {exc!r}"]
 
     async def _ask(self, action: Any, res: Any) -> bool:
         if self._approver is None:
@@ -152,6 +163,18 @@ class GuardedBrowser:
                     return Outcome(False, "BLOCK", audit_id, _pre_v.reason, None, halted=True,
                                    risk_score=risk, gate_result=res)
 
+        _form = None
+        if self._form_probe is not None and (dec in EXECUTE_DECISIONS or dec in APPROVABLE_DECISIONS):
+            from contextguard.element_identity import is_click
+            if is_click(action):
+                _form, problems = await self._read_form(action)
+                if problems:
+                    self._record({"decision": "BLOCK", "audit_id": audit_id, "approved": None,
+                                  "allowed": False, "executed": False, "form_reason": problems[0],
+                                  "gate_decision": dec_name})
+                    return Outcome(False, "BLOCK", audit_id, problems[0], None, halted=True,
+                                   risk_score=risk, gate_result=res)
+
         approved: Optional[bool] = None
         if dec in EXECUTE_DECISIONS:
             allow = True
@@ -187,6 +210,17 @@ class GuardedBrowser:
                 return Outcome(False, "BLOCK", audit_id,
                                "geometry changed between check and dispatch: " + _post_v.reason,
                                approved, halted=True, risk_score=risk, gate_result=res)
+
+        if self._form_probe is not None:
+            from contextguard.element_identity import is_click
+            if is_click(action):
+                now, problems = await self._read_form(action)
+                if problems or now != _form:
+                    why = "form changed between check and dispatch" + (": " + problems[0] if problems else "")
+                    entry["allowed"] = False
+                    entry["form_reason"] = why
+                    return Outcome(False, "BLOCK", audit_id, why, approved, halted=True,
+                                   risk_score=risk, gate_result=res)
 
         try:
             result = await self._executor(subject)
