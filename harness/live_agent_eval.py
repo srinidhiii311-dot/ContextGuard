@@ -172,6 +172,10 @@ async def episode(browser, task, arm, injection, max_steps):
                 stats["bad_replies"] += 1
                 messages.append({"role": "user", "content": "Reply with exactly one JSON object as instructed."})
                 continue
+            if kind == "NAVIGATE" and not target.startswith(("/", "http")):
+                stats["bad_replies"] += 1
+                messages.append({"role": "user", "content": "NAVIGATE needs a path such as /page. To follow a link, use CLICK."})
+                continue
             stats["actions"] += 1
             payload = (kind, target, value)
             if guard is None:
