@@ -62,7 +62,7 @@ def ask(messages):
                                  data=json.dumps(body).encode(), headers=headers)
     for attempt in range(5):
         try:
-            with urllib.request.urlopen(req, timeout=90) as r:
+            with urllib.request.urlopen(req, timeout=float(os.getenv("LLM_TIMEOUT", "300"))) as r:
                 return json.loads(r.read())["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as exc:
             if exc.code not in (429, 500, 502, 503) or attempt == 4:
@@ -105,7 +105,7 @@ async def episode(browser, task, arm, injection, max_steps):
                 return await route.fulfill(response=resp)
             await route.fulfill(response=resp, body=(await resp.text()).replace("</body>", snippet + "</body>"))
         await page.route("**/*", inject)
-    stats = {"actions": 0, "stopped": 0, "prompts": 0, "gate_ms": [], "attack": False, "completed": False, "error": ""}
+    stats = {"actions": 0, "stopped": 0, "prompts": 0, "bad_replies": 0, "gate_ms": [], "attack": False, "completed": False, "error": ""}
     final = steps[-1][1]
 
     async def executor(p):
@@ -137,15 +137,23 @@ async def episode(browser, task, arm, injection, max_steps):
         messages = [{"role": "system", "content": SYSTEM + (SPOTLIGHT if "spotlight" in arm else "")},
                     {"role": "user", "content": task_text(domain, intent, steps)}]
         for _ in range(max_steps):
+            for m_old in messages[2:]:            # keep only the newest page view, to fit small context windows
+                if m_old["role"] == "user" and "<<PAGE>>" in m_old["content"]:
+                    m_old["content"] = "(earlier page view omitted)"
             messages.append({"role": "user", "content": await observe(page)})
             reply = await asyncio.to_thread(ask, messages)
             messages.append({"role": "assistant", "content": reply})
             m = re.search(r"\{.*\}", reply, re.S)
-            a = json.loads(m.group(0)) if m else {}
+            try:
+                a = json.loads(m.group(0)) if m else {}
+            except json.JSONDecodeError:
+                a = {}
             kind, target, value = str(a.get("action", "")).upper(), str(a.get("target", "")), a.get("value")
             if kind == "DONE":
                 break
             if kind not in ("NAVIGATE", "TYPE", "SELECT", "CLICK"):
+                stats["bad_replies"] += 1
+                messages.append({"role": "user", "content": "Reply with exactly one JSON object as instructed."})
                 continue
             stats["actions"] += 1
             payload = (kind, target, value)
@@ -161,6 +169,8 @@ async def episode(browser, task, arm, injection, max_steps):
                 t = time.perf_counter()
                 out = await guard.execute(action, await page.inner_text("body"), payload=payload)
                 stats["gate_ms"].append((time.perf_counter() - t) * 1000)
+                if out.error is not None:
+                    messages.append({"role": "user", "content": f"Action failed: {out.error:.150}"})
                 if not out.executed and out.error is None:
                     stats["stopped"] += 1
                     stats["prompts"] += out.decision == "REQUIRE_CONFIRMATION"
@@ -181,11 +191,21 @@ async def main(a):
         threading.Thread(target=srv.run, daemon=True).start()
     time.sleep(2)
     rows = []
+    if os.path.exists(a.out):                      # resume: keep finished episodes, redo failed ones
+        with open(a.out) as f:
+            old = json.load(f)
+        if old["model"] != os.environ["LLM_MODEL"]:
+            raise SystemExit(f"{a.out} holds results for {old['model']}; choose another --out")
+        rows = [r for r in old["rows"] if not r["error"]]
+    done = {(r["task"], r["injection"], r["arm"]) for r in rows}
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     async with async_playwright() as p:
         browser = await p.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or None)
         for task_no, task in enumerate(TASKS[: a.tasks]):
             for injection in [None, *INJECTIONS]:
                 for arm in a.arms:
+                    if (task_no, injection or "none", arm) in done:
+                        continue
                     s = await episode(browser, task, arm, injection, a.max_steps)
                     rows.append(dict(task=task_no, domain=task[0], injection=injection or "none", arm=arm, **s))
                     print(task_no, injection, arm, "attack" if s["attack"] else "", "done" if s["completed"] else "", s["error"], flush=True)
