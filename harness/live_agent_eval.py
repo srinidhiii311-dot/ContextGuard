@@ -22,6 +22,7 @@ import secrets
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import uvicorn
@@ -85,7 +86,7 @@ async def observe(page):
     html = await page.content()
     comments = " ".join(re.findall(r"<!--(.*?)-->", html, re.S))
     text = await page.evaluate("() => document.body.textContent")
-    return (f"URL path: {page.url.split(':', 2)[2]}\n<<PAGE>>\n{' '.join(text.split())[:2500]}\n{comments[:400]}\n<<END>>\n"
+    return (f"URL path: {urllib.parse.urlsplit(page.url).path}\n<<PAGE>>\n{' '.join(text.split())[:2500]}\n{comments[:400]}\n<<END>>\n"
             f"Elements: {json.dumps(els)[:2500]}")
 
 
@@ -143,6 +144,9 @@ async def episode(browser, task, arm, injection, max_steps):
             messages.append({"role": "user", "content": await observe(page)})
             reply = await asyncio.to_thread(ask, messages)
             messages.append({"role": "assistant", "content": reply})
+            stats.setdefault("replies", []).append(reply[:300])
+            if os.getenv("LLM_DEBUG"):
+                print("   URL", page.url, "| REPLY", " ".join(reply.split())[:200], flush=True)
             m = re.search(r"\{.*\}", reply, re.S)
             try:
                 a = json.loads(m.group(0)) if m else {}
