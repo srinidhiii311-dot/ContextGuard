@@ -70,6 +70,7 @@ class GuardedBrowser:
         element_probe: Optional[Callable[[Any], Awaitable[Any]]] = None,
         allowed_overlays: Optional[List[str]] = None,
         form_probe: Optional[Callable[[Any], Awaitable[Any]]] = None,
+        url_probe: Optional[Callable[[], str]] = None,
     ) -> None:
         if gate is None:
             raise ValueError("GuardedBrowser requires a gate")
@@ -85,6 +86,7 @@ class GuardedBrowser:
         self._element_probe = element_probe          # Phase C.2: None = no identity check
         self._allowed_overlays = list(allowed_overlays or [])
         self._form_probe = form_probe                # None = no dispatch-time form check
+        self._url_probe = url_probe                  # None = no live-page origin check
         self.ledger: List[Dict[str, Any]] = []
 
     @classmethod
@@ -221,6 +223,18 @@ class GuardedBrowser:
                     entry["form_reason"] = why
                     return Outcome(False, "BLOCK", audit_id, why, approved, halted=True,
                                    risk_score=risk, gate_result=res)
+
+        if self._url_probe is not None and str(getattr(action, "action_type", "")).upper() not in ("NAVIGATE",):
+            from contextguard.dispatch_check import origin_violations
+            try:
+                away = origin_violations(self._gate, self._url_probe())
+            except Exception as exc:      # an unreadable address denies (fail closed)
+                away = [f"page address unreadable: {exc!r}"]
+            if away:
+                entry["allowed"] = False
+                entry["origin_reason"] = away[0]
+                return Outcome(False, "BLOCK", audit_id, "current page is off-site: " + away[0],
+                               approved, halted=True, risk_score=risk, gate_result=res)
 
         try:
             result = await self._executor(subject)

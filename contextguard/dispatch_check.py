@@ -59,3 +59,13 @@ def form_violations(gate: Any, snapshot: Optional[Dict[str, Any]], page_url: str
     for target, value in snapshot["fields"]:
         check("TYPE", target, value, FIELD_CHECKS)
     return out
+
+
+def origin_violations(gate: Any, live_url: str) -> List[str]:
+    """Reasons why nothing may be done on the page the browser is showing now."""
+    if not live_url or live_url == "about:blank":
+        return []
+    locked = gate.trusted_intent.to_locked_intent()
+    action = ProposedAction(action_type="NAVIGATE", target=live_url, value=live_url, page_url=live_url)
+    report = gate._verifier.verify(locked, action.to_model(), "")
+    return [i.detail for i in report.inconsistencies if i.check_type == "NAVIGATION_BOUNDARY"]
