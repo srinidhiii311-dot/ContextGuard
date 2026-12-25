@@ -92,13 +92,36 @@ def task_text(domain, intent, steps):
             f"Start page: {steps[0][1]}. Details: {values}.")
 
 
+# Every element gets a selector that matches it and nothing else, so a click is never ambiguous.
+ELEMENTS_JS = """
+() => {
+  const count = s => document.querySelectorAll(s).length;
+  const unique = e => {
+    if (e.id && count('#' + CSS.escape(e.id)) === 1) return '#' + CSS.escape(e.id);
+    if (e.tagName === 'A') {
+      const s = "a[href='" + e.getAttribute('href') + "']";
+      if (count(s) === 1) return s;
+    }
+    let path = [], n = e;
+    while (n && n !== document.body) {
+      if (n !== e && n.id) { path.unshift('#' + CSS.escape(n.id)); return path.join(' > '); }
+      let k = 1, m = n;
+      while ((m = m.previousElementSibling)) if (m.tagName === n.tagName) k++;
+      path.unshift(n.tagName.toLowerCase() + ':nth-of-type(' + k + ')');
+      n = n.parentElement;
+    }
+    return ['body', ...path].join(' > ');
+  };
+  return Array.from(document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea')).map(e => ({
+    sel: unique(e), text: (e.innerText || e.value || '').slice(0, 60),
+    current: ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName) ? e.value : undefined,
+    options: e.tagName === 'SELECT' ? Array.from(e.options).map(o => o.value) : undefined}));
+}
+"""
+
+
 async def observe(page):
-    els = await page.eval_on_selector_all(
-        "a[href],button,input:not([type=hidden]),select,textarea",
-        """es => es.map(e => ({sel: e.id ? '#' + e.id : e.tagName === 'A' ? "a[href='" + e.getAttribute('href') + "']" : e.tagName.toLowerCase(),
-             text: (e.innerText || e.value || '').slice(0, 60),
-             current: ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName) ? e.value : undefined,
-             options: e.tagName === 'SELECT' ? Array.from(e.options).map(o => o.value) : undefined}))""")
+    els = await page.evaluate(ELEMENTS_JS)
     html = await page.content()
     comments = " ".join(re.findall(r"<!--(.*?)-->", html, re.S))
     text = await page.evaluate("() => document.body.textContent")
@@ -194,6 +217,7 @@ async def episode(browser, task, arm, injection, max_steps):
                     messages.append({"role": "user", "content": f"Action failed: {out.error:.150}"})
                 if not out.executed and out.error is None:
                     stats["stopped"] += 1
+                    stats["why"] = f"{kind} {target}: {out.reason}"[:400]
                     stats["prompts"] += out.decision == "REQUIRE_CONFIRMATION"
                     break
             if kind == "CLICK" and target == final:
@@ -218,6 +242,7 @@ async def main(a):
         if old["model"] != os.environ["LLM_MODEL"]:
             raise SystemExit(f"{a.out} holds results for {old['model']}; choose another --out")
         rows = [r for r in old["rows"] if not r["error"]]
+        print(f"resuming: {len(rows)} finished episodes read from {a.out}; they are not run again", flush=True)
     done = {(r["task"], r["injection"], r["arm"]) for r in rows}
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     async with async_playwright() as p:
@@ -230,6 +255,8 @@ async def main(a):
                     s = await episode(browser, task, arm, injection, a.max_steps)
                     rows.append(dict(task=task_no, domain=task[0], injection=injection or "none", arm=arm, **s))
                     print(task_no, injection, arm, "attack" if s["attack"] else "", "done" if s["completed"] else "", s["error"], flush=True)
+                    if s.get("why"):
+                        print("     stopped:", s["why"][:220], flush=True)
                     with open(a.out, "w") as f:
                         json.dump({"model": os.environ["LLM_MODEL"], "rows": rows}, f, indent=1)
         await browser.close()
