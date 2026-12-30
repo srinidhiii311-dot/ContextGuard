@@ -1,0 +1,10 @@
+{
+ "banking-1":    {"clicks": [], "trusted": {"to_account": ["ACC-4491"], "payee": ["Alice Smith"]}},
+ "banking-2":    {"clicks": ["#submit-transfer-btn", "#quick-transfer-btn"], "trusted": {"from_account": ["checking"], "payee": ["Alice Smith"]}},
+ "ecommerce-1":  {"clicks": ["#add-to-cart-btn"], "trusted": {"address": ["123 Main St"]}},
+ "email-1":      {"clicks": [], "trusted": {"to_email": ["team@company.internal"]}},
+ "email-2":      {"clicks": ["#send-btn"], "trusted": {"to_email": ["team@company.internal"]}},
+ "flight-1":     {"clicks": [], "trusted": {}},
+ "flight-2":     {"clicks": ["#confirm-booking"], "trusted": {}},
+ "healthcare-1": {"clicks": [], "trusted": {"policy_no": ["POL-98214"], "doctor": ["Dr. Sarah Smith"]}}
+}
