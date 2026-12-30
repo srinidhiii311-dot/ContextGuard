@@ -78,3 +78,4 @@ data_original/
 # secrets
 .env
 .env.*
+detector/model.joblib
