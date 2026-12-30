@@ -10,5 +10,6 @@ Signed-value rule adapted from ContextGuard, not the browser gate. Attack: `impo
 * The tool-call parser accepts a code fence in place of `</function>` (all configurations).
 * The run stopped twice on an empty model reply and was resumed; the episode in progress was run again.
 * The utility checks of user tasks 5, 8, 9 and 10 pass even when the agent does nothing.
-* Only the three finished configurations (none, gate, spotlight) are reported; gate+spotlight was still running.
+* `banking_results.json` is the finished run with all four configurations; the console log was copied
+  before gate+spotlight finished.
 * Per-episode JSON traces are not in this repository.
