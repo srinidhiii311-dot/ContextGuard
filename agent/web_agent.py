@@ -26,6 +26,8 @@ from urllib.parse import urlparse
 
 from backend.database.db import ContextGuardRuntimeDAO
 from contextguard.orchestrator import ContextGuardSession, get_session
+from agent.live_gate import build_live_flight_gate
+from contextguard.gate import ProposedAction, TrustedIntent
 from contextguard.state_collector import BrowserState, StateCollector
 from contextguard.task_context import TrustedTaskContext
 from contextguard.gate import Decision
@@ -312,42 +314,30 @@ HUD_INJECTION_SCRIPT = """
 """
 
 
-# Legacy PreActionGate answers with four strings. Map them onto gate decisions.
-# PAUSE becomes PAUSE_TASK, which nothing can approve. Anything unknown is BLOCK.
-_PRE_TO_DECISION = {
-    "ALLOW": Decision.ALLOW,
-    "WARN": Decision.FLAG,
-    "FLAG": Decision.FLAG,
-    "ALLOW_WITH_FLAG": Decision.ALLOW_WITH_FLAG,
-    "PAUSE": Decision.PAUSE_TASK,
-    "BLOCK": Decision.BLOCK,
-}
+class _RecordingGate:
+    """The same gate the other agents use, plus a record of each decision for the HUD and logs."""
 
-
-class _PreGateAdapter:
-    """Presents cg_session.precheck_action() to GuardedBrowser as gate.check()."""
-
-    def __init__(self, agent: Any) -> None:
+    def __init__(self, gate: Any, agent: Any) -> None:
+        self.gate = gate
         self.agent = agent
         self.ctx: Dict[str, Any] = {}
         self.last: Any = None
 
     def check(self, action: Any, dom_text: str = "", *args: Any, **kw: Any) -> Any:
-        pre = self.agent.cg_session.precheck_action(
-            action=action,
-            current_url=self.ctx.get("url", ""),
-            current_page_name=self.ctx.get("page", ""),
-            page_text=dom_text,
+        t0 = time.perf_counter()
+        res = self.gate.check(action, dom_text, *args, **kw)
+        self.last = SimpleNamespace(
+            decision=getattr(res.decision, "value", str(res.decision)),
+            reason=res.reason,
+            risk_score=res.risk_score,
+            attack_type=res.attack_type,
+            latency_ms=round((time.perf_counter() - t0) * 1000, 2),
+            action_sensitivity=0.0,
+            is_consequential=False,
         )
-        self.last = pre
-        dec = _PRE_TO_DECISION.get(str(getattr(pre, "decision", "")).upper(), Decision.BLOCK)
-        return SimpleNamespace(
-            decision=dec,
-            reason=getattr(pre, "reason", ""),
-            risk_score=getattr(pre, "risk_score", None),
-            audit_id=getattr(pre, "audit_id", None),
-            attack_type=getattr(pre, "attack_type", None),
-        )
+        self.agent.cg_session.record_external_precheck(
+            {"type": action.action_type, "selector": action.target, "value": action.value}, self.last)
+        return res
 
 
 class AutonomousWebAgent:
@@ -373,7 +363,7 @@ class AutonomousWebAgent:
         self.cg_session: Optional[ContextGuardSession] = get_session(session_id)
         self.running = False
         self.current_step = 0
-        self._gate = _PreGateAdapter(self)
+        self._gate: Optional[_RecordingGate] = None
         self._cur: Dict[str, Any] = {}
 
     async def _highlight(self, page: Page, selector: Optional[str], rgba: str, border: str) -> None:
@@ -496,6 +486,10 @@ class AutonomousWebAgent:
 
             self.running = True
             step = 0
+            t = self.task_context
+            self._gate = _RecordingGate(build_live_flight_gate(TrustedIntent(
+                origin=t.origin, destination=t.destination, cabin_class=t.cabin_class,
+                passenger_count=t.passengers, travel_date=t.date or None)), self)
             probe = playwright_probe(page) if self.element_identity else None
             guarded = GuardedBrowser(self._gate, executor=self._guarded_exec, approver=None,
                                      element_probe=probe)
@@ -543,7 +537,8 @@ class AutonomousWebAgent:
                 self._gate.ctx = {"url": current_url, "page": current_page_name}
                 self._gate.last = None
                 self._cur = {"page": page, "step": step, "desc": action_desc}
-                out = await guarded.execute(proposed_action, dom_text)
+                proposed = ProposedAction.from_dict(proposed_action, page_url=current_url)
+                out = await guarded.execute(proposed, dom_text, payload=proposed_action)
                 precheck = self._gate.last
 
                 if out.decision == "gate_error" or precheck is None:
@@ -569,7 +564,7 @@ class AutonomousWebAgent:
                 if not out.executed:
                     await self._show_gate(page, step, action_desc, precheck)
                     selector = proposed_action.get("selector")
-                    if out.decision == "PAUSE_TASK":
+                    if out.decision in ("PAUSE_TASK", "REQUIRE_CONFIRMATION"):
                         print(f"[ContextGuard PRE-GATE] \u26a0\ufe0f ACTION PAUSED, NOT APPROVABLE: {precheck.reason}")
                         results["outcome"] = "PAUSED_FOR_OPERATOR_VERIFICATION"
                         ContextGuardRuntimeDAO.update_session_status(self.session_id, "PAUSED")

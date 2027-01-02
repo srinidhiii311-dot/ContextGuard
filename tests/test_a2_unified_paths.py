@@ -252,8 +252,8 @@ def test_2_static_scan_browser_action_passes_through_gate():
     web_agent_path = Path("agent/web_agent.py")
     if web_agent_path.exists():
         src = web_agent_path.read_text(encoding="utf-8")
-        assert "precheck_action" in src or "pre_action_gate" in src, (
-            "web_agent.py must invoke precheck_action/pre_action_gate"
+        assert "build_live_flight_gate(" in src, (
+            "web_agent.py must use the same gate as the other agents"
         )
 
 

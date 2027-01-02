@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 import agent.web_agent as wa
+from contextguard.gate import Decision
 from agent.web_agent import AutonomousWebAgent
 
 ACTION = {"type": "CLICK", "selector": "#btn", "value": ""}
@@ -55,11 +56,15 @@ class _Sess:
         self.post = 0
         self.state_collector = SimpleNamespace(capture_from_page=AsyncMock(return_value=object()))
 
-    def precheck_action(self, **kw):
+    def check(self, action, dom_text="", *a, **k):
         d = self.decisions.pop(0)
         if isinstance(d, Exception):
             raise d
-        return SimpleNamespace(decision=d, risk_score=50, latency_ms=1.0, reason="r")
+        d = {"WARN": Decision.FLAG, "PAUSE": Decision.PAUSE_TASK}.get(d) or getattr(Decision, d or "-", d)
+        return SimpleNamespace(decision=d, risk_score=50, reason="r", attack_type=None)
+
+    def record_external_precheck(self, action, res):
+        return None
 
     def observe_post_action(self, st, action, page_name):
         self.post += 1
@@ -106,10 +111,12 @@ def _run(decisions, actions):
     with patch.object(wa, "PW_AVAILABLE", True), \
          patch.object(wa, "async_playwright", _fake_playwright(page)), \
          patch.object(wa, "get_session", return_value=sess), \
+         patch.object(wa, "build_live_flight_gate", lambda intent: sess), \
          patch.object(wa, "ContextGuardRuntimeDAO", dao), \
          patch.object(AutonomousWebAgent, "_propose_action", AsyncMock(side_effect=actions)), \
          patch.object(AutonomousWebAgent, "_detect_page", AsyncMock(return_value="search")):
-        agent = AutonomousWebAgent("wa-test", SimpleNamespace(task_id="t"), speed=0, headless=True)
+        agent = AutonomousWebAgent("wa-test", SimpleNamespace(task_id="t", origin="Chennai", destination="Delhi",
+                                                        cabin_class="Economy", passengers=1, date=""), speed=0, headless=True)
         res = asyncio.run(agent.run(max_steps=5))
     return res, log, sess
 
@@ -153,4 +160,4 @@ def test_static_execute_action_only_reachable_through_guard():
                     owners.add(fn.name)
     assert owners == {"_guarded_exec"}, f"_execute_action called from {owners}"
     src = Path(wa.__file__).read_text(encoding="utf-8")
-    assert "guarded.execute(" in src and "precheck_action" in src
+    assert "guarded.execute(" in src and "build_live_flight_gate(" in src

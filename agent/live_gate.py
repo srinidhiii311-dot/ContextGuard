@@ -16,13 +16,13 @@ LIVE_FIELDS = ("#origin", "#destination", "#cabin", "#travel-date", "#pname", "#
 LIVE_PASSENGER_COUNT = ("#passenger-count",)   # "#pcount" is already mapped
 
 
-def build_live_flight_gate(intent: Any) -> Any:
+def build_live_flight_gate(intent: Any, **gate_options: Any) -> Any:
     """Return a ContextGuardGate for the live flight pages. `intent` is not modified."""
     extra = dict(intent.extra_fields or {})
     extra["authorized_actions"] = list(extra.get("authorized_actions") or []) + list(LIVE_CONFIRM)
     locked = type(intent)(**{**intent.__dict__, "extra_fields": extra})
 
-    gate = Gateway.from_domain("flight", trusted_intent=locked, enable_process_v2=True).gate
+    gate = Gateway.from_domain("flight", trusted_intent=locked, enable_process_v2=True, **gate_options).gate
     mapping = gate._verifier.target_mappings.get("passenger_count_field")
     if mapping:
         mapping["target_selectors"] = list(mapping["target_selectors"]) + list(LIVE_PASSENGER_COUNT)

@@ -82,6 +82,15 @@ class ContextGuardSession:
         latency_ms = (time.perf_counter() - t0) * 1000
         res.latency_ms = round(latency_ms, 2)
 
+        self._record_pre_action(action, res)
+        return res
+
+    def record_external_precheck(self, action: Dict[str, Any], res: Any) -> None:
+        """Record a decision made by another gate (action log, live HUD, step count)."""
+        self.step += 1
+        self._record_pre_action(action, res)
+
+    def _record_pre_action(self, action: Dict[str, Any], res: Any) -> None:
         # Record action in runtime DAO
         action_id = ContextGuardRuntimeDAO.record_agent_action(
             session_id=self.session_id,
@@ -100,14 +109,13 @@ class ContextGuardSession:
             "risk_score": res.risk_score,
             "action": action,
             "reason": res.reason,
-            "latency_ms": round(latency_ms, 2),
+            "latency_ms": res.latency_ms,
             "is_consequential": res.is_consequential,
         })
 
         if res.decision in ("WARN", "PAUSE"):
             self.prior_flags += 1
 
-        return res
 
     def observe_post_action(
         self,

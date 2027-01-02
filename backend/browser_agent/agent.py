@@ -94,8 +94,8 @@ class BrowserAgent:
         else:
             intent_dict = self.intent.to_dict() if hasattr(self.intent, "to_dict") else dict(self.intent)
             gate_intent = GateTrustedIntent.from_dict(intent_dict)
-            from gateway.loader import Gateway
-            self.gate = Gateway.from_domain("flight", trusted_intent=gate_intent, task_id=self.session_id).gate
+            from agent.live_gate import build_live_flight_gate
+            self.gate = build_live_flight_gate(gate_intent, task_id=self.session_id)
 
     async def _perform_step(self, step_info: Dict[str, Any]) -> Dict[str, Any]:
         # The only place a step is carried out. GuardedBrowser calls it after

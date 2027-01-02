@@ -277,7 +277,8 @@ class ContextConsistencyVerifier:
         # Heuristic fallback for common element names
         if "from" in t_low or "origin" in t_low:
             return ("origin", 0.80, True)
-        if "to" in t_low or "dest" in t_low:
+        # "to" only as the field name itself, not inside "button", "store" or "btn-to-review"
+        if "dest" in t_low or re.fullmatch(r"(?:.*[-_#.])?to(?:[-_](?:city|airport|field|input))?", t_low):
             return ("destination", 0.85, True)
         if "cabin" in t_low or "class" in t_low:
             return ("cabin_class", 0.75, True)
