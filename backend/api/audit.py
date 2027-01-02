@@ -7,6 +7,7 @@ Serves paginated list of all recorded sessions for the Audit Ledger page.
 from __future__ import annotations
 
 from typing import Any, Dict
+from backend.api.operator_auth import analyst
 from fastapi import APIRouter, Query
 
 from backend.db.models import ReportingDAO
@@ -14,7 +15,7 @@ from backend.db.models import ReportingDAO
 router = APIRouter(prefix="/api/audit", tags=["Audit"])
 
 
-@router.get("")
+@router.get("", dependencies=analyst)
 def get_audit_records_endpoint(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),

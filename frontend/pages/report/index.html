@@ -269,6 +269,7 @@
     color: #cbd5e1;
   }
 </style>
+  <script src="/frontend/lib/auth.js"></script>
 </head>
 <body>
 
@@ -473,7 +474,7 @@ async function trainMLModel() {
   btn.innerHTML = '<span>⏳ Optimizing Weights via SGD...</span>';
 
   try {
-    const res = await fetch('/api/report/train', { method: 'POST' });
+    const res = await cgFetch('/api/report/train', { method: 'POST' });
     const data = await res.json();
     const metrics = data.metrics || {};
     const weights = metrics.weights || {};

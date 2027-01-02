@@ -11,6 +11,7 @@ Endpoints:
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
+from backend.api.operator_auth import approver
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -53,7 +54,7 @@ def get_session_detail_endpoint(session_id: str) -> Dict[str, Any]:
     }
 
 
-@router.post("/{session_id}/resume")
+@router.post("/{session_id}/resume", dependencies=approver)
 def resume_session_endpoint(
     session_id: str,
     payload: Optional[PauseResolutionRequest] = None,
@@ -121,7 +122,7 @@ def resume_session_endpoint(
     return {"status": "resumed", "session_id": session_id, "audit_event_id": event_id, "actor": actor_name}
 
 
-@router.post("/{session_id}/deny")
+@router.post("/{session_id}/deny", dependencies=approver)
 def deny_session_endpoint(
     session_id: str,
     payload: Optional[PauseResolutionRequest] = None,

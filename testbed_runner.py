@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import asyncio
 import json
 import sys
@@ -470,7 +471,9 @@ class TestbedRunner:
         self.step_delay = step_delay
         self.slow_mo = slow_mo
         self.keep_open = keep_open
-        self.client = httpx.AsyncClient(base_url=self.server_url, timeout=10.0)
+        token = os.getenv("CG_OPERATOR_TOKEN", "")  # approver token, needed for attack inject/clear
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        self.client = httpx.AsyncClient(base_url=self.server_url, timeout=10.0, headers=headers)
 
         self.task_id = ""
         self.trusted_intent: Dict[str, Any] = {}

@@ -323,6 +323,7 @@
     line-height: 1.4;
   }
 </style>
+  <script src="/frontend/lib/auth.js"></script>
 </head>
 <body>
 
@@ -423,7 +424,7 @@ let _activeFilter = 'ALL';
 
 async function loadAuditRecords() {
   try {
-    const res = await fetch('/api/audit?limit=100');
+    const res = await cgFetch('/api/audit?limit=100');
     const data = await res.json();
     _allSessions = data.sessions || [];
 

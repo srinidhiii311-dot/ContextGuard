@@ -29,6 +29,7 @@ from backend.contextguard.policy import PolicyEngine
 from backend.contextguard.rules import RuleEngine
 from backend.db.models import ContextGuardDAO, ReportingDAO, SessionControllerDAO, TestbedDAO, get_db_conn, init_db
 from backend.main import app
+from tests.conftest import operator_headers
 from shared.schemas.schemas import BrowserEvent, ProposedAction, TrustedIntent
 
 
@@ -45,6 +46,8 @@ class TestContextGuardSpecImplementation(unittest.TestCase):
         os.environ["CONTEXTGUARD_DB_PATH"] = str(cls.test_db_path)
         init_db()
         cls.client = TestClient(app)
+        # Operator endpoints require a login; anonymous refusal is covered in test_operator_auth.py
+        cls.client.headers.update(operator_headers())
 
     @classmethod
     def tearDownClass(cls):

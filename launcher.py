@@ -49,9 +49,9 @@ _A = {
     "reset":  "\033[0m",
 }
 def _c(col, s): return f"{_A[col]}{s}{_A['reset']}"
-def sp(s=""): 
-    try: print(s, flush=True)
-    except UnicodeEncodeError: print(s.encode("ascii","replace").decode(), flush=True)
+def sp(s="", end="\n", flush=True):
+    try: print(s, end=end, flush=flush)
+    except UnicodeEncodeError: print(s.encode("ascii","replace").decode(), end=end, flush=flush)
 
 
 # ---------------------------------------------------------------------------

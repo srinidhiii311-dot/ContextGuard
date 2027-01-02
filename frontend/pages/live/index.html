@@ -579,6 +579,7 @@
     font-weight: 700;
   }
 </style>
+  <script src="/frontend/lib/auth.js"></script>
 </head>
 <body>
 
@@ -739,7 +740,7 @@ let currentIframeStep = "";
 
 if (!sessionId || sessionId === "") {
   // Fetch latest session from audit
-  fetch('/api/audit?limit=1')
+  cgFetch('/api/audit?limit=1')
     .then(r => r.json())
     .then(data => {
       if (data.sessions && data.sessions.length > 0) {
@@ -939,8 +940,9 @@ function handleCompleted(d) {
 async function resolveAction(action) {
   try {
     const endpoint = `/api/sessions/${sessionId}/${action}`;
-    const res = await fetch(endpoint, { method: 'POST' });
+    const res = await cgFetch(endpoint, { method: 'POST' });
     const data = await res.json();
+    if (!res.ok) { alert(data.detail || 'Request failed'); return; }
     if (action === 'resume') {
       handleResumed();
     } else {

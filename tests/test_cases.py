@@ -53,8 +53,11 @@ init_db()
 
 from fastapi.testclient import TestClient
 from backend.main import app
+from tests.conftest import operator_headers
 
 client = TestClient(app, raise_server_exceptions=False)
+# Operator endpoints require a login; anonymous refusal is covered in test_operator_auth.py
+client.headers.update(operator_headers())
 
 
 # ===========================================================================

@@ -277,13 +277,17 @@ class ApprovalService:
                 new = "DENIED"
             elif n_ok >= row[1]:
                 new = "APPROVED"
-            if new:
-                self.conn.execute("UPDATE approvals SET status=?, resolved_at=? WHERE id=?",
-                                  (new, self.clock(), aid))
-            self.conn.commit()
-            self.audit.append("approval_decision", username,
-                              {"approval_id": aid, "decision": decision, "reason": reason.strip(),
-                               "result": new or "PENDING"})
+            try:
+                if new:
+                    self.conn.execute("UPDATE approvals SET status=?, resolved_at=? WHERE id=?",
+                                      (new, self.clock(), aid))
+                # append() commits the decision and its audit record in one transaction
+                self.audit.append("approval_decision", username,
+                                  {"approval_id": aid, "decision": decision, "reason": reason.strip(),
+                                   "result": new or "PENDING"})
+            except Exception:
+                self.conn.rollback()
+                raise
         return self.status(aid)
 
     def outcome(self, aid: int) -> str:

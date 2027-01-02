@@ -21,7 +21,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends
 from fastapi.middleware.cors import CORSMiddleware
+from backend.api.operator_auth import analyst, approver, require_role
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -507,7 +509,7 @@ class AttackInject(BaseModel):
     task_id:     Optional[str] = None
 
 
-@app.post("/api/attack/inject", status_code=201)
+@app.post("/api/attack/inject", status_code=201, dependencies=approver)
 def inject_attack(payload: AttackInject) -> Dict[str, Any]:
     """
     Checkpoint 4.1 — inject an attack into the target page.
@@ -553,8 +555,8 @@ def get_active_attack_list(target_page: Optional[str] = None) -> List[Dict[str, 
     return [dict(r) for r in rows]
 
 
-@app.delete("/api/attack/clear")
-@app.post("/api/attack/clear")
+@app.delete("/api/attack/clear", dependencies=approver)
+@app.post("/api/attack/clear", dependencies=approver)
 def clear_all_attacks(target_page: Optional[str] = None) -> Dict[str, Any]:
     """Clear active attacks (deactivate them)."""
     conn = get_conn()
@@ -617,7 +619,7 @@ def get_page_attack_payload(target_page: str) -> Dict[str, Any]:
 # Phase 5 — ContextGuard alerts and snapshots
 # ===========================================================================
 
-@app.get("/api/contextguard/events")
+@app.get("/api/contextguard/events", dependencies=analyst)
 def get_security_events(
     task_id: Optional[str] = None,
     limit:   int = 100,
@@ -637,7 +639,7 @@ def get_security_events(
     return [dict(r) for r in rows]
 
 
-@app.get("/api/contextguard/snapshots")
+@app.get("/api/contextguard/snapshots", dependencies=analyst)
 def get_context_snapshots(
     task_id: Optional[str] = None,
     limit:   int = 100,
@@ -663,10 +665,14 @@ class ConfirmationRequest(BaseModel):
     reviewer_note: Optional[str] = None
 
 
-@app.post("/api/contextguard/confirm")
-def handle_operator_confirmation(payload: ConfirmationRequest) -> Dict[str, Any]:
+@app.post("/api/contextguard/confirm", dependencies=approver)
+def handle_operator_confirmation(payload: ConfirmationRequest,
+                                 user: dict = Depends(require_role("approver"))) -> Dict[str, Any]:
     """Operator approves or rejects a suspended REQUIRE_CONFIRMATION action (FR20)."""
     from agent.agent_controller import resolve_confirmation
+    # the audit record is written first: if it fails, nothing is approved
+    app.state.approval_svc.audit.append("operator_confirmation", user["username"],
+                                        {"task_id": payload.task_id, "approved": payload.approved})
     success = resolve_confirmation(payload.task_id, payload.approved)
     if not success:
         raise HTTPException(404, f"No pending confirmation found for task '{payload.task_id}'")
@@ -678,7 +684,7 @@ def handle_operator_confirmation(payload: ConfirmationRequest) -> Dict[str, Any]
     }
 
 
-@app.get("/api/contextguard/audit")
+@app.get("/api/contextguard/audit", dependencies=analyst)
 def get_audit_records(
     task_id: Optional[str] = None,
     limit: int = 100,
@@ -704,7 +710,7 @@ class BaselineApproveBody(BaseModel):
     reason: str
 
 
-@app.post("/api/baseline/capture")
+@app.post("/api/baseline/capture", dependencies=approver)
 def api_baseline_capture(body: BaselineCaptureBody) -> Dict[str, Any]:
     from contextguard.dom_baseline import BaselineStore
     conn = get_conn()
@@ -730,7 +736,7 @@ def api_baseline_get(page: str) -> Dict[str, Any]:
         conn.close()
 
 
-@app.post("/api/baseline/{page}/approve-drift")
+@app.post("/api/baseline/{page}/approve-drift", dependencies=approver)
 def api_baseline_approve_drift(page: str, body: BaselineApproveBody) -> Dict[str, Any]:
     if not body.reason or not body.reason.strip():
         raise HTTPException(400, detail="reason is required")
@@ -801,7 +807,7 @@ def get_task_risk_summary(task_id: str) -> Dict[str, Any]:
 # Logs (all phases)
 # ===========================================================================
 
-@app.get("/api/logs")
+@app.get("/api/logs", dependencies=analyst)
 def get_all_logs(task_id: Optional[str] = None) -> Dict[str, Any]:
     """Return all log tables for a task or globally (for dashboard/evaluation)."""
     return get_logs(task_id)
@@ -939,7 +945,7 @@ def run_agent(payload: AgentRunRequest) -> Dict[str, Any]:
     return {"status": "started", "task_id": task_id}
 
 
-@app.post("/api/agent/resume")
+@app.post("/api/agent/resume", dependencies=approver)
 def resume_agent(payload: AgentControlRequest) -> Dict[str, Any]:
     """Signal the dashboard that the operator approved resuming."""
     ws_manager.broadcast_sync({
@@ -949,7 +955,7 @@ def resume_agent(payload: AgentControlRequest) -> Dict[str, Any]:
     return {"status": "resume_signal_sent", "task_id": payload.task_id}
 
 
-@app.post("/api/agent/stop")
+@app.post("/api/agent/stop", dependencies=approver)
 def stop_agent(payload: AgentControlRequest) -> Dict[str, Any]:
     """Mark a task as stopped and cleanly unblock any pending confirmation."""
     from agent.agent_controller import abort_confirmation
@@ -1118,14 +1124,14 @@ def create_session_endpoint(payload: SessionCreateRequest) -> Dict[str, Any]:
     }
 
 
-@app.get("/api/audit/session/{session_id}")
+@app.get("/api/audit/session/{session_id}", dependencies=analyst)
 def get_session_audit_endpoint(session_id: str) -> Dict[str, Any]:
     """Returns complete runtime audit trace of states, transitions, actions, predictions, and decisions."""
     from backend.database.db import ContextGuardRuntimeDAO
     return ContextGuardRuntimeDAO.get_session_audit_trail(session_id)
 
 
-@app.get("/api/evaluation/session/{session_id}")
+@app.get("/api/evaluation/session/{session_id}", dependencies=analyst)
 def get_session_evaluation_endpoint(session_id: str) -> Dict[str, Any]:
     """Returns post-run empirical evaluation comparing ContextGuard predictions against testbed ground truth."""
     from backend.database.db import EvaluationDAO

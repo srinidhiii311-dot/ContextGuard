@@ -8,6 +8,7 @@ Provides offline training interface to retrain ContextGuard's ML model on audit 
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
+from backend.api.operator_auth import approver
 from fastapi import APIRouter
 
 from backend.contextguard.classifier import ml_classifier
@@ -29,7 +30,7 @@ def get_report_metrics_endpoint(test_set: Optional[str] = None) -> Dict[str, Any
     return ReportingDAO.get_dual_evaluation_report()
 
 
-@router.post("/train")
+@router.post("/train", dependencies=approver)
 def train_model_endpoint() -> Dict[str, Any]:
     """
     Triggers offline training of the ContextGuard classifier on logged historical sessions.

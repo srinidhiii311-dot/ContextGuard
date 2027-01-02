@@ -25,6 +25,16 @@ _init_platform_db()
 _init_contextguard_db()
 
 
+def operator_headers(role: str = "approver") -> dict:
+    """Login header for a real test account with the given role."""
+    from backend.main import app
+    from contextguard.approvals import issue_token
+    svc, name = app.state.approval_svc, f"test-{role}"
+    if not svc.get_user(name):
+        svc.create_user(name, "test-password", role)
+    return {"Authorization": "Bearer " + issue_token(name, role, os.environ["JWT_SECRET"])}
+
+
 @pytest.fixture
 def gate_token_factory():
     """Factory fixture to issue real session tokens for test tasks."""
