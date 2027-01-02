@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import re
+from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
 
 from contextguard.action_analyzer import ActionFinding, action_analyzer
@@ -129,7 +130,7 @@ consistency_checker = ConsistencyChecker()
 
 from pathlib import Path
 import yaml
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from contextguard.models import (
     ConsistencyReport as NewConsistencyReport,
     InconsistencyItem,
@@ -138,6 +139,46 @@ from contextguard.models import (
 )
 
 CONFIG_DIR = Path(__file__).parent / "config"
+
+
+_AMOUNT_FIELDS = ("amount", "fare", "max_fare", "price", "total")
+_CITY_NAMES = {"new delhi": "delhi", "bengaluru": "bangalore", "madras": "chennai", "bombay": "mumbai"}
+_CITY_CODES = {"MAA": "chennai", "DEL": "delhi", "BLR": "bangalore", "BOM": "mumbai"}
+_LINK_SELECTOR = re.compile(r"""^a\[href=(['"])(/(?![/\\])[^'"\\\s]*)\1\]$""")
+
+
+def same_value(field_name: str, expected: str, proposed: str, intent: Any) -> bool:
+    """True only when two spellings certainly mean the same thing."""
+    exp, prop = expected.strip().lower(), proposed.strip().lower()
+    if exp == prop:
+        return True
+    if field_name in _AMOUNT_FIELDS:
+        plain = re.compile(r"(?:[$\u20b9]\s*)?(\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(\.\d+)?")
+        a, b = plain.fullmatch(exp), plain.fullmatch(prop)
+        if not (a and b):
+            return False
+        return Decimal(a[0].lstrip("$\u20b9 ").replace(",", "")) == Decimal(b[0].lstrip("$\u20b9 ").replace(",", ""))
+    if field_name in ("origin", "destination"):
+        def city(text: str) -> str:
+            m = re.fullmatch(r"(.+?)\s*\(([a-z]{3})\)", text)
+            if m:
+                name = _CITY_NAMES.get(m[1], m[1])
+                # "Chennai (BOM)" contradicts itself, so it is left as it is and will not match
+                return name if _CITY_CODES.get(m[2].upper()) == name else text
+            return _CITY_NAMES.get(text, text)
+        return city(exp) == city(prop)
+    if field_name == "to_account":
+        payee = str(getattr(intent, "payee", "") or "").strip().lower()
+        return bool(payee) and prop == payee
+    return False
+
+
+def resolve_link_selector(target: str, page_url: str) -> str:
+    """Turn a[href='/path'] into the full address on the current page's site."""
+    m = _LINK_SELECTOR.match(target.strip())
+    if not m or not str(page_url).startswith(("http://", "https://")):
+        return target
+    return urljoin(page_url, m[2])
 
 
 class ContextConsistencyVerifier:
@@ -317,7 +358,7 @@ class ContextConsistencyVerifier:
                 prop_low = raw_proposed.lower()
                 is_match = False
 
-                if exp_low == prop_low:
+                if same_value(intent_field, raw_expected, raw_proposed, locked_intent):
                     is_match = True
                 elif intent_field in ("origin", "destination"):
                     # Airport alias normalisation used ONLY for origin/destination field comparison
@@ -455,6 +496,8 @@ class ContextConsistencyVerifier:
             nav_target = action.target
         elif action.action_type == "CLICK" and action.value and (str(action.value).startswith("http://") or str(action.value).startswith("https://")):
             nav_target = action.value
+
+        nav_target = resolve_link_selector(str(nav_target), action.page_url) if nav_target else ""
 
         if nav_target and ("://" in str(nav_target) or action.action_type in valid_nav_types):
             if not self._is_trusted_navigation(str(nav_target)):
