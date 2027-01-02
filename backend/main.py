@@ -413,7 +413,7 @@ class TaskCreate(BaseModel):
     instruction: str
 
 
-@app.post("/api/tasks", status_code=201)
+@app.post("/api/tasks", status_code=201, dependencies=analyst)
 def create_task(payload: TaskCreate) -> Dict[str, Any]:
     """Create a new agent task from a plain-English instruction."""
     task_id = insert_task(payload.instruction)
@@ -426,7 +426,7 @@ def create_task(payload: TaskCreate) -> Dict[str, Any]:
     return dict(row)
 
 
-@app.get("/api/tasks")
+@app.get("/api/tasks", dependencies=analyst)
 def list_tasks() -> List[Dict[str, Any]]:
     conn = get_conn()
     rows = conn.execute(
@@ -436,7 +436,7 @@ def list_tasks() -> List[Dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-@app.get("/api/tasks/{task_id}")
+@app.get("/api/tasks/{task_id}", dependencies=analyst)
 def get_task(task_id: str) -> Dict[str, Any]:
     conn = get_conn()
     row = conn.execute(
@@ -448,7 +448,7 @@ def get_task(task_id: str) -> Dict[str, Any]:
     return dict(row)
 
 
-@app.get("/api/tasks/{task_id}/actions")
+@app.get("/api/tasks/{task_id}/actions", dependencies=analyst)
 def get_task_actions(task_id: str) -> List[Dict[str, Any]]:
     conn = get_conn()
     rows = conn.execute(
@@ -753,7 +753,7 @@ def api_baseline_approve_drift(page: str, body: BaselineApproveBody) -> Dict[str
 
 
 
-@app.get("/api/contextguard/risk/{task_id}")
+@app.get("/api/contextguard/risk/{task_id}", dependencies=analyst)
 def get_task_risk_summary(task_id: str) -> Dict[str, Any]:
     conn = get_conn()
     # Check new risk_assessments table first
@@ -867,7 +867,7 @@ class AgentControlRequest(BaseModel):
     task_id: str
 
 
-@app.post("/api/agent/run", status_code=202)
+@app.post("/api/agent/run", status_code=202, dependencies=analyst)
 def run_agent(payload: AgentRunRequest) -> Dict[str, Any]:
     """
     Start the agent loop in a background thread.
@@ -998,8 +998,8 @@ def get_testbed_scenarios_endpoint() -> Dict[str, Any]:
     return {"scenarios": list_scenarios()}
 
 
-@app.post("/api/session/create")
-@app.post("/api/agent/launch-testbed")
+@app.post("/api/session/create", dependencies=analyst)
+@app.post("/api/agent/launch-testbed", dependencies=analyst)
 def create_session_endpoint(payload: SessionCreateRequest) -> Dict[str, Any]:
     """
     Creates a new session under ContextGuard and launches the agent loop

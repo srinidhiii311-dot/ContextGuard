@@ -498,7 +498,7 @@ async function openReplay(sessionId) {
   overlay.style.display = 'flex';
 
   try {
-    const res = await fetch(`/api/sessions/${sessionId}`);
+    const res = await cgFetch(`/api/sessions/${sessionId}`);
     const data = await res.json();
     const events = data.events || [];
 

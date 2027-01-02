@@ -47,3 +47,17 @@ def test_launcher_printer_accepts_end(capsys):
     launcher.sp("a", end="")
     launcher.sp(".", end="", flush=True)
     assert capsys.readouterr().out == "a."
+
+
+STARTERS = ["/api/sessions", "/api/tasks", "/api/agent/run", "/api/session/create", "/api/agent/launch-testbed"]
+
+
+@pytest.mark.parametrize("path", STARTERS)
+def test_starting_an_agent_or_task_needs_a_login(path):
+    assert TestClient(app).post(path, json={}).status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/api/tasks", "/api/tasks/x", "/api/tasks/x/actions",
+                                  "/api/sessions/x", "/api/contextguard/risk/x"])
+def test_run_records_need_a_login(path):
+    assert TestClient(app).get(path).status_code == 401

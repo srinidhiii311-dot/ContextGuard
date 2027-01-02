@@ -127,7 +127,10 @@ def test_the_endpoint_returns_422_over_http(monkeypatch):
 
     app = fastapi.FastAPI()
     app.include_router(sessions.router)
-    r = TestClient(app).post("/api/sessions", json={"instruction": "book a flight"})
+    from backend.main import app as real_app
+    from tests.conftest import operator_headers
+    app.state.approval_svc = real_app.state.approval_svc
+    r = TestClient(app, headers=operator_headers()).post("/api/sessions", json={"instruction": "book a flight"})
     assert r.status_code == 422
     body = r.json()["detail"]
     assert body["status"] == "needs_clarification" and body["missing"]

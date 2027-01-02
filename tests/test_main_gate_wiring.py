@@ -55,7 +55,8 @@ def _client():
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
     from backend.main import app
-    return TestClient(app)
+    from tests.conftest import operator_headers
+    return TestClient(app, headers=operator_headers())
 
 
 @pytest.mark.parametrize("path", ["/api/session/create", "/api/agent/launch-testbed"])

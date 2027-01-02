@@ -766,7 +766,7 @@ function initLiveSession(id) {
   });
 
   // Pre-fetch session detail to retrieve viewer_token and historical events
-  fetch(`/api/sessions/${id}`)
+  cgFetch(`/api/sessions/${id}`)
     .then(r => r.json())
     .then(data => {
       if (data.session) {

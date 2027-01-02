@@ -12,7 +12,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 from backend.api.operator_auth import approver
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from backend.api.operator_auth import require_role
 from pydantic import BaseModel, Field
 
 from backend.browser_agent.agent import resolve_pause
@@ -30,7 +31,7 @@ class PauseResolutionRequest(BaseModel):
     notes: Optional[str] = Field(default=None, description="Operator justification or audit notes")
 
 
-@router.post("", response_model=SessionCreateResponse, status_code=201)
+@router.post("", response_model=SessionCreateResponse, status_code=201, dependencies=[Depends(require_role("analyst"))])
 def create_session_endpoint(payload: SessionCreateRequest) -> SessionCreateResponse:
     """Launches an autonomous agent session with locked intent and isolated testbed."""
     try:
@@ -40,7 +41,7 @@ def create_session_endpoint(payload: SessionCreateRequest) -> SessionCreateRespo
         raise HTTPException(status_code=422, detail=exc.to_detail())
 
 
-@router.get("/{session_id}")
+@router.get("/{session_id}", dependencies=[Depends(require_role("analyst"))])
 def get_session_detail_endpoint(session_id: str) -> Dict[str, Any]:
     """Returns session detail and complete event/verdict timeline for audit replay."""
     session = SessionControllerDAO.get_session(session_id)
